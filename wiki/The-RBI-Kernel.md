@@ -19,7 +19,7 @@ qemu-system-x86_64 -M q35 -m 256M -display none -serial stdio -no-reboot -cdrom 
 ```
 
 so QEMU shows no window of its own: the kernel's console is the tab. Type at the `rbi>` prompt as
-on the kernel's own screen. Ctrl+A then X quits QEMU.
+on the kernel's own screen. Closing the tab stops QEMU; `reboot` at the prompt does too.
 
 ## Over TCP
 

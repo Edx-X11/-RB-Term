@@ -15,6 +15,10 @@ of [RBiPlaneDE](https://github.com/Edx-X11/RBiPlaneDE) and RBI OS.
   RBI Kernel in QEMU, the RBI Kernel on a serial cable, and QEMU over TCP
 - **True colour, Unicode, mouse and bracketed paste**, from [libvterm](https://github.com/neovim/libvterm)
 
+**Download:** every push to `main` makes a [release](https://github.com/Edx-X11/-RB-Term/releases)
+with a Windows zip, an Arch package and its PKGBUILD. **Guide:** [term.etworks.xyz](https://term.etworks.xyz/)
+and the [wiki](https://github.com/Edx-X11/-RB-Term/wiki).
+
 ## Build
 
 Needs CMake 3.21, a C++20 compiler and Qt 6.4 or newer. On KDE Plasma it also uses KF6

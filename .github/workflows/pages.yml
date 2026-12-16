@@ -1,0 +1,70 @@
+name: Pages
+
+# Builds term.etworks.xyz from wiki/ (the guide) and site/. The build runs RB-Term in Rose and
+# Rose Dawn and puts those screenshots on the home page. Runs after every release too, so the
+# download button names the newest version.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'wiki/**', '.github/workflows/pages.yml']
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja git python python-pillow python-markdown github-cli \
+            qt6-base qt6-svg kwindowsystem kglobalaccel noto-fonts ttf-dejavu >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Look up the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          gh api "repos/${GITHUB_REPOSITORY}/releases/latest" > out/release.json 2>/dev/null || echo '{}' > out/release.json
+      - name: Build RB-Term and take pictures
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRBTERM_BUILD_TESTS=OFF
+          cmake --build build
+          useradd -m tester
+          chown -R tester build
+          mkdir -p /tmp/shots && chmod 777 /tmp/shots
+          for theme in rose dawn; do
+            runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen ./build/rb-term --theme $theme --size 900x520 \
+              --screenshot "/tmp/shots/rb-term-$theme.png" --screenshot-after 2500 -- bash "$PWD/tests/demo.sh" || true
+          done
+      - name: Build the site
+        run: python3 site/build.py --release out/release.json --shots /tmp/shots --out _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
