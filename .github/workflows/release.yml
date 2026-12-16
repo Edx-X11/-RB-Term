@@ -1,0 +1,121 @@
+name: Release
+
+# Every push to main makes a release, v<VERSION>.<run number> (VERSION holds "0.1"):
+# the source, an Arch package built from it, a Linux build and a Windows build.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['wiki/**', 'site/**', '*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed base-devel cmake ninja git python qt6-base qt6-svg kwindowsystem kglobalaccel >/dev/null
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: |
+          v="$(cat VERSION).${GITHUB_RUN_NUMBER}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "$v" > VERSION
+      - name: Source tarball
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p out
+          git archive --format=tar.gz --prefix="rb-term-$v/" -o "out/rb-term-$v-source.tar.gz" HEAD
+      - name: Build, test and package for Arch
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          sum=$(sha256sum "out/rb-term-$v-source.tar.gz" | cut -d' ' -f1)
+          sed -e "s/@VERSION@/$v/" -e "s/@SHA256@/$sum/" packaging/arch/PKGBUILD > out/PKGBUILD
+          useradd -m builder
+          mkdir -p /tmp/build
+          cp out/PKGBUILD "out/rb-term-$v-source.tar.gz" /tmp/build/
+          mv "/tmp/build/rb-term-$v-source.tar.gz" "/tmp/build/rb-term-$v.tar.gz"
+          chown -R builder /tmp/build
+          runuser -u builder -- bash -c "cd /tmp/build && makepkg --noconfirm"
+          cp /tmp/build/*.pkg.tar.zst out/
+      - name: Linux build
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DRBTERM_VERSION="$v" -DRBTERM_BUILD_TESTS=OFF
+          cmake --build build
+          DESTDIR="$PWD/stage/rb-term-$v-linux-x86_64" cmake --install build
+          cp README.md LICENSE "stage/rb-term-$v-linux-x86_64/"
+          tar -C stage -czf "out/rb-term-$v-linux-x86_64.tar.gz" "rb-term-$v-linux-x86_64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = "${{ needs.linux.outputs.version }}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRBTERM_VERSION="$v"
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          $dir = "rb-term-$v-windows-x64"
+          New-Item -ItemType Directory -Force -Path "dist/$dir" | Out-Null
+          Copy-Item build/rb-term.exe "dist/$dir/"
+          windeployqt --no-translations --release "dist/$dir/rb-term.exe"
+          Copy-Item README.md, LICENSE "dist/$dir/"
+          Copy-Item third_party/libvterm/LICENSE "dist/$dir/libvterm-LICENSE.txt"
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path "dist/$dir" -DestinationPath "out/$dir.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ needs.linux.outputs.version }}"
+          cd out
+          sha256sum * > SHA256SUMS
+          cat > /tmp/notes.md <<NOTES
+          RB-Term $v, built from ${GITHUB_SHA::7}.
+
+          - **Windows 10 (1809 or newer) and 11:** unzip \`rb-term-$v-windows-x64.zip\` and run \`rb-term.exe\`.
+          - **Arch Linux and CachyOS:** \`sudo pacman -U rb-term-$v-1-x86_64.pkg.tar.zst\`, or build it with \`PKGBUILD\`.
+          - **Other Linux:** build from \`rb-term-$v-source.tar.gz\` (see the README). \`rb-term-$v-linux-x86_64.tar.gz\`
+            is a build for Arch, needing Qt 6 and the KDE Frameworks it lists.
+          NOTES
+          sed -i 's/^          //' /tmp/notes.md
+          gh release create "v$v" ./* --repo "$GITHUB_REPOSITORY" --title "RB-Term $v" --notes-file /tmp/notes.md --target "$GITHUB_SHA"

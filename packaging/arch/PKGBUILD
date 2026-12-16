@@ -1,0 +1,30 @@
+# Maintainer: E_DX (Edx-X11) <142403504+Edx-X11@users.noreply.github.com>
+# RB-Term for Arch Linux and CachyOS. Each GitHub release carries this PKGBUILD with the
+# version and checksum filled in, and a package built from it.
+pkgname=rb-term
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="A terminal for Linux, Windows and the RBI Kernel, in E_DX Rose: tabs, splits, drop-down and glass"
+arch=('x86_64')
+url="https://github.com/Edx-X11/-RB-Term"
+license=('MIT')
+depends=('qt6-base' 'qt6-svg' 'kwindowsystem' 'kglobalaccel')
+makedepends=('cmake' 'ninja')
+optdepends=('qemu-system-x86: the RBI Kernel (QEMU) profile'
+            'rbiscript: the RBIScript profile')
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+    cmake -S "$pkgname-$pkgver" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+        -DRBTERM_VERSION="$pkgver" -DRBTERM_BUILD_TESTS=ON
+    cmake --build build
+}
+
+check() {
+    ctest --test-dir build --output-on-failure
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+}

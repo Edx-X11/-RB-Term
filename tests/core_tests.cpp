@@ -236,6 +236,7 @@ TEST(settings_round_trip)
     // the built-in profiles are all there
     CHECK(s.profile("RBIScript")->name == "RBIScript");
     CHECK(s.profile("RBI Kernel (QEMU)")->command.find("-serial stdio") != std::string::npos);
+    CHECK_EQ(s.profile("RBI Kernel (serial)")->baud, 38400);
     // and survive a save and load
     Settings again = Settings::fromIni([&] { Ini i; i.parse(s.toIni().serialize()); return i; }());
     CHECK_EQ(again.profile("Pico")->port, std::string("/dev/ttyACM0"));

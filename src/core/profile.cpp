@@ -172,6 +172,7 @@ std::vector<Profile> builtinProfiles(const Settings &s)
     serial.name = "RBI Kernel (serial)";
     serial.about = "A PC running the RBI Kernel, on a serial cable";
     serial.type = ProfileType::Serial;
+    serial.baud = 38400;   // the speed the RBI Kernel sets COM1 to
 #ifdef _WIN32
     serial.port = "COM1";
 #else
