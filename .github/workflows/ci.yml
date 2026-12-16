@@ -62,9 +62,13 @@ jobs:
           cmake --build build
       - name: Core tests
         run: ctest --test-dir build --output-on-failure
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Run it and take a picture
         shell: pwsh
         run: |
+          python -m pip install --quiet pillow
           windeployqt --no-translations build/rb-term.exe
           $p = Start-Process -FilePath build/rb-term.exe -ArgumentList '--size','900x520','--screenshot','rb-term-windows.png','--screenshot-after','4000','--','cmd','/c',"$PWD\tests\demo.cmd" -PassThru -Wait
           if (-not (Test-Path rb-term-windows.png)) { throw "no screenshot" }
