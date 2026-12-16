@@ -8,12 +8,13 @@ Every push to `main` makes a [release](https://github.com/Edx-X11/-RB-Term/relea
 anywhere and run `rb-term.exe`. It opens PowerShell 7 if you have it, then Windows PowerShell,
 then cmd.
 
-**Arch Linux and CachyOS:**
+**Arch Linux and CachyOS:** add the [RBI package repository](https://packages.etworks.xyz/), then
 
 ```sh
-sudo pacman -U rb-term-<version>-1-x86_64.pkg.tar.zst
+sudo pacman -S rb-term
 ```
 
+Or install the release's package by hand (`sudo pacman -U rb-term-<version>-1-x86_64.pkg.tar.zst`),
 or build it from the release's `PKGBUILD` with `makepkg -si`.
 
 **Other Linux:** build it from source; see [[Building and Testing]].

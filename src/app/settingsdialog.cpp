@@ -77,7 +77,7 @@ SettingsDialog::SettingsDialog(Settings &settings, QWidget *parent) : QDialog(pa
     form->addRow(tr("Shell runs at start:"), m_runOnStart);
 
     m_iso = new QLineEdit(QString::fromStdString(settings.rbiKernelIso));
-    m_iso->setPlaceholderText(QStringLiteral("rbi-kernel.iso"));
+    m_iso->setPlaceholderText(QString::fromStdString(defaultRbiKernelIso()));
     auto *browse = new QPushButton(tr("Choose…"));
     connect(browse, &QPushButton::clicked, this, [this] {
         const QString f = QFileDialog::getOpenFileName(this, tr("The RBI Kernel image"), {}, tr("Disk images (*.iso)"));

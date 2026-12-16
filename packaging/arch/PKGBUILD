@@ -10,6 +10,7 @@ url="https://github.com/Edx-X11/-RB-Term"
 license=('MIT')
 depends=('qt6-base' 'qt6-svg' 'kwindowsystem' 'kglobalaccel')
 makedepends=('cmake' 'ninja')
+options=('!debug')
 optdepends=('qemu-system-x86: the RBI Kernel (QEMU) profile'
             'rbiscript: the RBIScript profile')
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz")

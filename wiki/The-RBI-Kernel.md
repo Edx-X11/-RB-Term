@@ -8,8 +8,11 @@ through a serial cable.
 
 1. Install QEMU: `sudo pacman -S qemu-system-x86` on Arch, or the QEMU installer on Windows (add
    its folder to PATH).
-2. Download `rbi-kernel.iso` from the [RBI OS releases](https://github.com/Edx-X11/RBI-OS-/releases).
-3. In RB-Term's Settings, set **RBI Kernel image** to that file.
+2. Get the RBI Kernel: on Arch and CachyOS, `sudo pacman -S rbi-kernel` from the
+   [RBI packages](https://packages.etworks.xyz/) puts it where RB-Term looks
+   (`/usr/share/rbi-os/rbi-kernel.iso`). Otherwise download `rbi-kernel.iso` from the
+   [RBI OS releases](https://github.com/Edx-X11/RBI-OS-/releases).
+3. If you downloaded it, set **RBI Kernel image** in RB-Term's Settings to that file.
 4. Open the **RBI Kernel (QEMU)** profile.
 
 RB-Term runs

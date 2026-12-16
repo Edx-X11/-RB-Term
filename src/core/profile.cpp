@@ -144,6 +144,19 @@ std::string Settings::configPath()
 #endif
 }
 
+// Where the RBI Kernel image is when nothing is set: the rbi-kernel package's copy on Linux
+// (sudo pacman -S rbi-kernel), otherwise rbi-kernel.iso in the folder RB-Term starts in.
+std::string defaultRbiKernelIso()
+{
+#ifndef _WIN32
+    for (const char *p : {"/usr/share/rbi-os/rbi-kernel.iso", "/usr/local/share/rbi-os/rbi-kernel.iso"}) {
+        std::error_code ec;
+        if (std::filesystem::exists(p, ec)) return p;
+    }
+#endif
+    return "rbi-kernel.iso";
+}
+
 std::vector<Profile> builtinProfiles(const Settings &s)
 {
     std::vector<Profile> out;
@@ -164,7 +177,7 @@ std::vector<Profile> builtinProfiles(const Settings &s)
     Profile qemu;
     qemu.name = "RBI Kernel (QEMU)";
     qemu.about = "Boots the RBI Kernel in QEMU, with its serial console here";
-    const std::string iso = s.rbiKernelIso.empty() ? "rbi-kernel.iso" : s.rbiKernelIso;
+    const std::string iso = s.rbiKernelIso.empty() ? defaultRbiKernelIso() : s.rbiKernelIso;
     qemu.command = "qemu-system-x86_64 -M q35 -m 256M -display none -serial stdio -no-reboot -cdrom \"" + iso + "\"";
     out.push_back(qemu);
 

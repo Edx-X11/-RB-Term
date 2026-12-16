@@ -55,7 +55,7 @@ struct Settings {
     int scrollback = 10000;
     std::string defaultProfile = "Shell";
     std::string dropdownKey = "F12";
-    std::string rbiKernelIso;         // for the "RBI Kernel (QEMU)" profile
+    std::string rbiKernelIso;         // for the "RBI Kernel (QEMU)" profile; empty: defaultRbiKernelIso()
     std::vector<Profile> profiles;
 
     static std::string configPath();
@@ -67,6 +67,7 @@ struct Settings {
 };
 
 // The profiles every RB-Term starts with.
+std::string defaultRbiKernelIso();
 std::vector<Profile> builtinProfiles(const Settings &settings);
 
 } // namespace rbterm
