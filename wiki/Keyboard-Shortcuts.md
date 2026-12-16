@@ -10,6 +10,8 @@
 | Ctrl+Shift+C | copy the selection |
 | Ctrl+Shift+V, Shift+Insert | paste |
 | Ctrl+Shift+K | clear the scrollback |
+| Ctrl+Shift+F | find in the scrollback: Enter for older matches, Shift+Enter for newer, Esc to close |
+| Ctrl+click | open a web address or `file://` link |
 | Shift+Page Up, Shift+Page Down | scroll back and forward |
 | Ctrl+= or Ctrl++, Ctrl+- | bigger and smaller text |
 | Ctrl+, | settings |

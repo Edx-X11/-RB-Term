@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <vector>
 
 struct VTerm;
 struct VTermScreen;
@@ -71,6 +72,16 @@ public:
     std::string text(int row0, int col0, int row1, int col1) const;
     // One line as plain text, for searching
     std::string lineText(int row) const;
+
+    // Every place `needle` appears, oldest line first. Rows may be negative (scrollback); col and
+    // length count cells, so a match lines up with what's drawn even past wide characters.
+    struct Match { int row, col, length; };
+    std::vector<Match> find(std::string_view needle, bool caseSensitive = false) const;
+
+    // Web addresses (http://, https://, www.) and file:// links on a line, for Ctrl+click.
+    struct Link { int col, length; std::string url; };
+    std::vector<Link> links(int row) const;
+    std::string linkAt(int row, int col) const;   // empty if there's none there
 
     // Keyboard and mouse: these call onOutput with the bytes to send to the program.
     void typeChar(char32_t ch, unsigned mods = NoMods);

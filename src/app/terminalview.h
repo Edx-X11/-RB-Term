@@ -14,6 +14,9 @@
 
 #include <memory>
 
+class QLabel;
+class QLineEdit;
+
 namespace rbterm {
 
 class TerminalView : public QWidget {
@@ -37,6 +40,11 @@ public:
     void copySelection();
     void pasteClipboard();
     void clearScrollback();
+
+    // Ctrl+Shift+F: a find bar over the top of the terminal; Enter goes to older matches,
+    // Shift+Enter to newer ones, Esc closes it.
+    void openSearch();
+    void findNext(bool older);
     QSize cellSize() const { return {m_cellW, m_cellH}; }
 
 signals:
@@ -59,6 +67,7 @@ protected:
     void focusInEvent(QFocusEvent *) override;
     void focusOutEvent(QFocusEvent *) override;
     bool focusNextPrevChild(bool) override { return false; }   // Tab goes to the terminal
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void updateCellSize();
@@ -69,6 +78,11 @@ private:
     void onSessionData(const QByteArray &bytes);
     void onSessionClosed(int code);
     void selectWord(int row, int col);
+    void runSearch(bool keepPlace);
+    void showMatch();
+    void closeSearch();
+    void styleSearchBar();
+    void placeSearchBar();
 
     Profile m_profile;
     const Settings &m_settings;
@@ -85,6 +99,15 @@ private:
     QTimer m_blink;
     QTimer m_repaint;
     QString m_preedit;
+
+    QWidget *m_searchBar = nullptr;
+    QLineEdit *m_searchEdit = nullptr;
+    QLabel *m_searchCount = nullptr;
+    std::vector<Terminal::Match> m_matches;
+    int m_matchIndex = -1;
+    QTimer m_searchTimer;   // searches again, shortly after new output, while the bar is open
+
+    struct HoverLink { int row = 0, col = 0, length = 0; } m_link;   // Ctrl held over a link
 };
 
 } // namespace rbterm

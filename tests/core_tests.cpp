@@ -156,6 +156,57 @@ TEST(selection_text_across_lines)
     CHECK_EQ(t.text(1, 5, 0, 6), std::string("line\nsecond"));   // backwards too
 }
 
+TEST(search_finds_text_in_scrollback_and_on_screen)
+{
+    Terminal t(3, 30, kRose);
+    t.feed("Error: disk full\r\nok\r\nok\r\nwarning: ERROR again\r\nlast");
+    auto m = t.find("error");
+    CHECK_EQ(m.size(), size_t(2));
+    if (m.size() == 2) {
+        CHECK(m[0].row < 0);              // the first is up in the scrollback
+        CHECK_EQ(m[0].col, 0);
+        CHECK_EQ(m[0].length, 5);
+        CHECK_EQ(m[1].col, 9);
+        CHECK(m[0].row < m[1].row);       // oldest first
+    }
+    CHECK_EQ(t.find("error", true).size(), size_t(0));   // case matters when asked
+    CHECK_EQ(t.find("ERROR", true).size(), size_t(1));
+    CHECK_EQ(t.find("").size(), size_t(0));
+    CHECK_EQ(t.find("nothing here").size(), size_t(0));
+}
+
+TEST(search_counts_cells_past_wide_characters)
+{
+    Terminal t(2, 20, kRose);
+    t.feed("\xe7\x8c\xab cat \xc3\x89t\xc3\xa9");   // a wide cat, then "cat", then "Été"
+    auto m = t.find("cat");
+    CHECK_EQ(m.size(), size_t(1));
+    if (!m.empty()) CHECK_EQ(m[0].col, 3);   // the wide character takes two cells
+    auto e = t.find("\xc3\xa9t\xc3\xa9");          // "été" finds "Été" without case
+    CHECK_EQ(e.size(), size_t(1));
+    if (!e.empty()) CHECK_EQ(e[0].length, 3);
+}
+
+TEST(links_are_found_and_trimmed)
+{
+    Terminal t(3, 80, kRose);
+    t.feed("see https://term.etworks.xyz/wiki. and (www.etworks.xyz) or file:///tmp/a.txt\r\n");
+    t.feed("not.www.this but http://example.com/a_(b) yes");
+    auto l = t.links(0);
+    CHECK_EQ(l.size(), size_t(3));
+    if (l.size() == 3) {
+        CHECK_EQ(l[0].url, std::string("https://term.etworks.xyz/wiki"));
+        CHECK_EQ(l[0].col, 4);
+        CHECK_EQ(l[1].url, std::string("https://www.etworks.xyz"));
+        CHECK_EQ(l[2].url, std::string("file:///tmp/a.txt"));
+    }
+    auto l2 = t.links(1);
+    CHECK_EQ(l2.size(), size_t(1));
+    if (!l2.empty()) CHECK_EQ(l2[0].url, std::string("http://example.com/a_(b)"));
+    CHECK_EQ(t.linkAt(0, 10), std::string("https://term.etworks.xyz/wiki"));
+    CHECK_EQ(t.linkAt(0, 2), std::string());
+}
+
 TEST(keys_become_bytes)
 {
     Terminal t(2, 10, kRose);

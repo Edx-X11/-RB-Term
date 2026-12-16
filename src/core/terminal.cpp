@@ -325,6 +325,128 @@ std::string Terminal::lineText(int row) const
     return line;
 }
 
+namespace {
+
+// One line as characters, with the cell each one starts in.
+struct LineChars {
+    std::u32string chars;
+    std::vector<int> col;
+};
+
+char32_t fold(char32_t c)
+{
+    if (c >= U'A' && c <= U'Z') return c + 32;
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return c + 32;   // Latin-1 capitals
+    return c;
+}
+
+} // namespace
+
+static LineChars lineChars(const Terminal &t, int row)
+{
+    LineChars out;
+    for (int col = 0; col < t.cols(); ++col) {
+        Cell c = t.cell(row, col);
+        if (c.width == 0) continue;   // the right half of a wide character
+        if (!c.chars[0]) {
+            out.chars += U' ';
+            out.col.push_back(col);
+            continue;
+        }
+        for (int k = 0; k < 6 && c.chars[k]; ++k) {
+            out.chars += c.chars[k];
+            out.col.push_back(col);
+        }
+    }
+    out.col.push_back(t.cols());   // the end
+    return out;
+}
+
+std::vector<Terminal::Match> Terminal::find(std::string_view needle, bool caseSensitive) const
+{
+    std::vector<Match> out;
+    std::u32string n = fromUtf8(needle);
+    if (n.empty()) return out;
+    if (!caseSensitive)
+        for (auto &c : n) c = fold(c);
+    for (int row = -scrollbackLines(); row < m_rows; ++row) {
+        LineChars line = lineChars(*this, row);
+        if (!caseSensitive)
+            for (auto &c : line.chars) c = fold(c);
+        for (size_t at = line.chars.find(n); at != std::u32string::npos; at = line.chars.find(n, at + 1)) {
+            const int first = line.col[at];
+            const size_t lastIndex = at + n.size() - 1;
+            const int last = line.col[lastIndex];
+            const Cell lc = cell(row, last);
+            out.push_back({row, first, last + std::max(1, int(lc.width)) - first});
+        }
+    }
+    return out;
+}
+
+std::vector<Terminal::Link> Terminal::links(int row) const
+{
+    std::vector<Link> out;
+    LineChars line = lineChars(*this, row);
+    const std::u32string &s = line.chars;
+    auto stop = [](char32_t c) {
+        return c <= U' ' || c == U'"' || c == U'\'' || c == U'<' || c == U'>' || c == U'`' || c == U'|' || c == 0x7F;
+    };
+    size_t i = 0;
+    while (i < s.size()) {
+        size_t start = std::u32string::npos;
+        for (const char32_t *scheme : {U"https://", U"http://", U"file://", U"www."}) {
+            const size_t at = s.find(scheme, i);
+            if (at != std::u32string::npos && (start == std::u32string::npos || at < start)) start = at;
+        }
+        if (start == std::u32string::npos) break;
+        // "www." only counts at the start of a word
+        if (s.compare(start, 4, U"www.") == 0 && start > 0 && !stop(s[start - 1]) && s[start - 1] != U'(' && s[start - 1] != U'[') {
+            i = start + 4;
+            continue;
+        }
+        size_t end = start;
+        while (end < s.size() && !stop(s[end])) ++end;
+        // trailing punctuation belongs to the sentence, and a ) only if it has its (
+        while (end > start) {
+            const char32_t c = s[end - 1];
+            if (c == U'.' || c == U',' || c == U';' || c == U':' || c == U'!' || c == U'?') {
+                --end;
+                continue;
+            }
+            if (c == U')' || c == U']') {
+                const char32_t open = c == U')' ? U'(' : U'[';
+                int depth = 0;
+                for (size_t k = start; k < end; ++k) depth += s[k] == open ? 1 : s[k] == c ? -1 : 0;
+                if (depth < 0) {
+                    --end;
+                    continue;
+                }
+            }
+            break;
+        }
+        std::u32string url = s.substr(start, end - start);
+        const bool bare = url.compare(0, 4, U"www.") == 0;
+        if (url.size() > (bare ? 5u : 8u)) {
+            std::string u8;
+            for (char32_t c : url) u8 += toUtf8(c);
+            if (bare) u8 = "https://" + u8;
+            const int c0 = line.col[start];
+            const int c1 = line.col[end];
+            out.push_back({c0, c1 - c0, u8});
+        }
+        i = end > start ? end : start + 1;
+    }
+    return out;
+}
+
+std::string Terminal::linkAt(int row, int col) const
+{
+    for (const Link &l : links(row))
+        if (col >= l.col && col < l.col + l.length) return l.url;
+    return {};
+}
+
 std::string Terminal::text(int row0, int col0, int row1, int col1) const
 {
     if (row1 < row0 || (row1 == row0 && col1 < col0)) {

@@ -39,6 +39,7 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows asks on
 - **Profiles**: your shell (bash, zsh, fish, PowerShell or cmd, which can run `gromfetch` or `baafetch` when it opens), the [RBIScript](https://script.etworks.xyz/) REPL, the RBI Kernel in QEMU, the RBI Kernel on a serial cable, and QEMU over TCP. Add your own in the settings file.
 - **Made for the RBI Kernel**: the kernel sends its colours as terminal codes and reads keys from its serial port, so its `rbi>` prompt looks and works the same in a tab as on its own screen.
 - **A proper screen**: [libvterm](https://github.com/neovim/libvterm), the engine behind Neovim's terminal, draws it, so vim, htop, less and tmux behave. Unicode and wide characters, mouse reporting, bracketed paste, 10,000 lines of scrollback.
+- **Find and links**: Ctrl+Shift+F finds text anywhere in the scrollback and highlights every match; Ctrl+click opens web addresses.
 - **`--workdir FOLDER`** starts it in a folder; [RB-Files](https://github.com/Edx-X11/RB-Files) uses it for **Open RB-Term here**.
 
 The [wiki](https://github.com/Edx-X11/-RB-Term/wiki) has the full guide: [profiles](https://github.com/Edx-X11/-RB-Term/wiki/Profiles), [the RBI Kernel](https://github.com/Edx-X11/-RB-Term/wiki/The-RBI-Kernel), [shortcuts](https://github.com/Edx-X11/-RB-Term/wiki/Keyboard-Shortcuts) and [settings](https://github.com/Edx-X11/-RB-Term/wiki/Settings).

@@ -277,6 +277,7 @@ void MainWindow::buildMenus()
         {"Ctrl+Shift+E", [this] { splitCurrent(Qt::Horizontal); }},
         {"Ctrl+Shift+O", [this] { splitCurrent(Qt::Vertical); }},
         {"Ctrl+Shift+K", [this] { if (auto *v = currentView()) v->clearScrollback(); }},
+        {"Ctrl+Shift+F", [this] { if (auto *v = currentView()) v->openSearch(); }},
         {"Ctrl+PgDown", [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % std::max(1, m_tabs->count())); }},
         {"Ctrl+PgUp", [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + m_tabs->count() - 1) % std::max(1, m_tabs->count())); }},
         {"Ctrl+=", [this] { if (auto *v = currentView()) v->zoom(1); }},
