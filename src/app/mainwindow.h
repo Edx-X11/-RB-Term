@@ -24,7 +24,7 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow(Settings &settings, bool dropdown, QWidget *parent = nullptr);
 
-    TerminalView *newTab(const QString &profileName = {}, const QString &command = {});
+    TerminalView *newTab(const QString &profileName = {}, const QString &command = {}, const QString &workingDirectory = {});
     void splitCurrent(Qt::Orientation orientation);
     void toggleDropdown();
     void applyTheme();
@@ -43,7 +43,7 @@ private:
     void openSettings();
     void about();
     const Palette &currentPalette() const;
-    TerminalView *makeView(const Profile &profile, const QString &command);
+    TerminalView *makeView(const Profile &profile, const QString &command, const QString &workingDirectory = {});
     QWidget *tabFor(QWidget *w) const;
 
     Settings &m_settings;

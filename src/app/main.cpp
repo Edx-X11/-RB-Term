@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QScreen>
@@ -84,7 +85,8 @@ int main(int argc, char **argv)
         const QStringList wh = parser.value(sizeOpt).split(QLatin1Char('x'));
         if (wh.size() == 2) window.resize(wh[0].toInt(), wh[1].toInt());
     }
-    window.newTab(parser.value(profileOpt), command);
+    // a command given here runs where RB-Term was started, as in other terminals
+    window.newTab(parser.value(profileOpt), command, command.isEmpty() ? QString() : QDir::currentPath());
 
     QLocalServer server;
     GlobalHotkey hotkey;

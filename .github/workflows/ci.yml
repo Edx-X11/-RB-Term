@@ -36,7 +36,7 @@ jobs:
           chown -R tester build
           for theme in rose dawn; do
             runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen ./build/rb-term --theme $theme --size 900x520 \
-              --screenshot "/tmp/rb-term-$theme.png" --screenshot-after 2500 -- bash tests/demo.sh
+              --screenshot "/tmp/rb-term-$theme.png" --screenshot-after 2500 -- bash "$PWD/tests/demo.sh"
           done
           python3 tests/check_screenshot.py /tmp/rb-term-rose.png /tmp/rb-term-dawn.png
       - uses: actions/upload-artifact@v4
@@ -66,7 +66,7 @@ jobs:
         shell: pwsh
         run: |
           windeployqt --no-translations build/rb-term.exe
-          $p = Start-Process -FilePath build/rb-term.exe -ArgumentList '--size','900x520','--screenshot','rb-term-windows.png','--screenshot-after','4000','--','cmd','/c','tests\demo.cmd' -PassThru -Wait
+          $p = Start-Process -FilePath build/rb-term.exe -ArgumentList '--size','900x520','--screenshot','rb-term-windows.png','--screenshot-after','4000','--','cmd','/c',"$PWD\tests\demo.cmd" -PassThru -Wait
           if (-not (Test-Path rb-term-windows.png)) { throw "no screenshot" }
           python tests/check_screenshot.py rb-term-windows.png
       - uses: actions/upload-artifact@v4

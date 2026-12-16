@@ -2,5 +2,6 @@
 <RCC version="1.0">
   <qresource prefix="/">
     <file>rb-term.svg</file>
+    <file>close.svg</file>
   </qresource>
 </RCC>

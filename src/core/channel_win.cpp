@@ -265,6 +265,12 @@ std::unique_ptr<Channel> spawnProgram(const SpawnOptions &o, std::string *error)
 
     STARTUPINFOEXW si{};
     si.StartupInfo.cb = sizeof si;
+    // Without this, a program started from a console (or with redirected handles) would
+    // inherit those and write past the pseudo-console.
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = nullptr;
+    si.StartupInfo.hStdOutput = nullptr;
+    si.StartupInfo.hStdError = nullptr;
     SIZE_T attrSize = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &attrSize);
     std::vector<char> attrBuf(attrSize);

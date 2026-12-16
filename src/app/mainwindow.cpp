@@ -116,6 +116,8 @@ void MainWindow::applyTheme()
         "QTabBar::tab:selected { background: %3; color: %4; border-bottom: 2px solid %5; }"
         "QTabBar::tab:hover:!selected { background: %6; }"
         "QToolButton { color: %4; padding: 4px 10px; font-weight: bold; }"
+        "QTabBar::close-button { image: url(:/close.svg); subcontrol-position: right; margin: 2px; }"
+        "QTabBar::close-button:hover { background: %6; border-radius: 4px; }"
         "QSplitter::handle { background: %7; }"
         "QMenu { background: %8; color: %4; border: 1px solid %7; padding: 4px; }"
         "QMenu::item { padding: 6px 18px; border-radius: 6px; }"
@@ -129,9 +131,11 @@ void MainWindow::applyTheme()
     WindowEffects::apply(this, m_settings.blur && a < 1.0, p.dark);
 }
 
-TerminalView *MainWindow::makeView(const Profile &profile, const QString &command)
+TerminalView *MainWindow::makeView(const Profile &profile, const QString &command, const QString &workingDirectory)
 {
-    auto *view = new TerminalView(profile, m_settings, currentPalette());
+    Profile p = profile;
+    if (!workingDirectory.isEmpty()) p.workingDirectory = workingDirectory.toStdString();
+    auto *view = new TerminalView(p, m_settings, currentPalette());
     view->setBackgroundOpacity(m_settings.opacity);
     connect(view, &TerminalView::titleChanged, this, [this, view] { updateTabTitle(view); });
     connect(view, &TerminalView::closeRequested, this, [this, view] { closeView(view); });
@@ -140,12 +144,12 @@ TerminalView *MainWindow::makeView(const Profile &profile, const QString &comman
     return view;
 }
 
-TerminalView *MainWindow::newTab(const QString &profileName, const QString &command)
+TerminalView *MainWindow::newTab(const QString &profileName, const QString &command, const QString &workingDirectory)
 {
     const std::string name = profileName.isEmpty() ? m_settings.defaultProfile : profileName.toStdString();
     const Profile *profile = m_settings.profile(name);
     if (!profile) return nullptr;
-    auto *view = makeView(*profile, command);
+    auto *view = makeView(*profile, command, workingDirectory);
     auto *holder = new QSplitter(Qt::Horizontal);
     holder->setChildrenCollapsible(false);
     holder->addWidget(view);
