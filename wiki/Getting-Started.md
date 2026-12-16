@@ -52,4 +52,5 @@ rb-term --profile RBIScript
 ```
 
 Everything after `--` runs in the first tab instead of your shell, in the folder you started
-RB-Term from.
+RB-Term from. `--workdir FOLDER` (or `-d`) starts the first tab in that folder instead; RB-Files'
+**Open RB-Term here** uses it.

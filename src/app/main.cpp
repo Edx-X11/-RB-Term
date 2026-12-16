@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QScreen>
@@ -45,7 +46,8 @@ int main(int argc, char **argv)
     QCommandLineOption shotOpt(QStringLiteral("screenshot"), QStringLiteral("Save a picture of the window and exit (for tests)."), QStringLiteral("file"));
     QCommandLineOption shotAfterOpt(QStringLiteral("screenshot-after"), QStringLiteral("Milliseconds to wait before --screenshot."), QStringLiteral("ms"), QStringLiteral("1500"));
     QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("Window size, such as 900x560."), QStringLiteral("WxH"));
-    parser.addOptions({profileOpt, dropdownOpt, toggleOpt, themeOpt, listOpt, shotOpt, shotAfterOpt, sizeOpt});
+    QCommandLineOption workdirOpt({QStringLiteral("d"), QStringLiteral("workdir")}, QStringLiteral("Start the first tab in this folder (RB-Files' \"Open RB-Term here\" uses this)."), QStringLiteral("folder"));
+    parser.addOptions({profileOpt, dropdownOpt, toggleOpt, themeOpt, listOpt, shotOpt, shotAfterOpt, sizeOpt, workdirOpt});
     parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("Run this instead of the profile's program: rb-term -- htop"), QStringLiteral("[-- command...]"));
     parser.process(app);
 
@@ -85,8 +87,10 @@ int main(int argc, char **argv)
         const QStringList wh = parser.value(sizeOpt).split(QLatin1Char('x'));
         if (wh.size() == 2) window.resize(wh[0].toInt(), wh[1].toInt());
     }
-    // a command given here runs where RB-Term was started, as in other terminals
-    window.newTab(parser.value(profileOpt), command, command.isEmpty() ? QString() : QDir::currentPath());
+    // a command given here runs where RB-Term was started, as in other terminals; --workdir says where
+    QString workdir = command.isEmpty() ? QString() : QDir::currentPath();
+    if (parser.isSet(workdirOpt) && QFileInfo(parser.value(workdirOpt)).isDir()) workdir = QFileInfo(parser.value(workdirOpt)).absoluteFilePath();
+    window.newTab(parser.value(profileOpt), command, workdir);
 
     QLocalServer server;
     GlobalHotkey hotkey;
