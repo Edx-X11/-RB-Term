@@ -32,7 +32,8 @@ for path in sys.argv[1:]:
     print("%s %s: %dx%d, %d colours, contrast %.1f, palette colours found %d of %d"
           % ("ok  " if ok else "FAIL", path, img.width, img.height, len(present), spread, sum(found), len(found)))
     failed |= not ok
-    small = img.resize((img.width // 2, img.height // 2), Image.LANCZOS)
+    scale = 1 if os.environ.get("SCREENSHOT_FULL") else 2   # full size for the README pictures
+    small = img.resize((img.width // scale, img.height // scale), Image.LANCZOS)
     buf = io.BytesIO()
     small.save(buf, "PNG", optimize=True)
     data = base64.b64encode(buf.getvalue()).decode()
