@@ -27,6 +27,8 @@ or build it from the release's `PKGBUILD` with `makepkg -si`.
 - **Copy and paste:** Ctrl+Shift+C and Ctrl+Shift+V. Selecting text with the mouse copies it to
   the selection clipboard on Linux; the middle button pastes it.
 - **Scroll back:** the mouse wheel, or Shift+Page Up and Shift+Page Down. Typing jumps back down.
+- **Find:** Ctrl+Shift+F searches everything in the scrollback; Enter goes to older matches.
+- **Links:** hold Ctrl over a web address to underline it, and Ctrl+click to open it.
 - **Close:** Ctrl+Shift+W, or `exit` in the shell; then Enter closes the finished tab.
 
 ## The drop-down terminal
