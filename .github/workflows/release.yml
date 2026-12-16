@@ -20,7 +20,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     container:
-      image: archlinux:latest
+      image: ghcr.io/archlinux/archlinux:latest
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
