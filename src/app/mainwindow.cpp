@@ -58,6 +58,7 @@ MainWindow::MainWindow(Settings &settings, bool dropdown, QWidget *parent)
     m_tabs->setMovable(true);
     m_tabs->tabBar()->setExpanding(false);
     m_tabs->tabBar()->setAutoHide(false);
+    m_tabs->tabBar()->setDrawBase(false);   // no light line under the tabs from the platform style
     setCentralWidget(m_tabs);
 
     m_newTab = new QToolButton(this);
@@ -115,7 +116,10 @@ void MainWindow::applyTheme()
         "  border-top-left-radius: 8px; border-top-right-radius: 8px; }"
         "QTabBar::tab:selected { background: %3; color: %4; border-bottom: 2px solid %5; }"
         "QTabBar::tab:hover:!selected { background: %6; }"
-        "QToolButton { color: %4; padding: 4px 10px; font-weight: bold; }"
+        "QToolButton { color: %4; background: transparent; border: 0; border-radius: 6px; padding: 4px 8px; font-weight: bold; }"
+        "QToolButton:hover { background: %6; }"
+        "QToolButton::menu-button { background: transparent; border: 0; width: 14px; }"
+        "QToolButton::menu-button:hover { background: %6; border-radius: 6px; }"
         "QTabBar::close-button { image: url(:/close.svg); subcontrol-position: right; margin: 2px; }"
         "QTabBar::close-button:hover { background: %6; border-radius: 4px; }"
         "QSplitter::handle { background: %7; }"
