@@ -65,6 +65,7 @@ MainWindow::MainWindow(Settings &settings, bool dropdown, QWidget *parent)
     m_newTab->setText(QStringLiteral("+"));
     m_newTab->setToolTip(tr("New tab (Ctrl+Shift+T). Hold for profiles."));
     m_newTab->setAutoRaise(true);
+    m_newTab->setMinimumWidth(44);
     m_profileMenu = new QMenu(this);
     m_newTab->setMenu(m_profileMenu);
     m_newTab->setPopupMode(QToolButton::MenuButtonPopup);
