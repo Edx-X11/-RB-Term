@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<!-- RB-Term icon, from the RBiPlane icons (https://github.com/Edx-X11/RBiPlaneDE, MIT). -->
+<defs><linearGradient id="tarbterm" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#d18c96"/><stop offset="1" stop-color="#351c26"/></linearGradient><linearGradient id="harbterm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+<rect x="5" y="6" width="54" height="54" rx="14" style="fill:#000000;fill-opacity:0.18"/>
+<rect x="5" y="4" width="54" height="54" rx="14" style="fill:url(#tarbterm)"/>
+<rect x="5.5" y="4.5" width="53" height="53" rx="13.5" style="fill:url(#harbterm);stroke:#ffffff;stroke-opacity:0.28;stroke-width:1"/>
+<g transform="translate(17.00,16.00) scale(1.2500)" style="fill:none;stroke:#ffffff;stroke-opacity:1.0;stroke-width:2.080;stroke-linecap:round;stroke-linejoin:round"><path d="M3 4.5 H21 V19.5 H3 Z M6.5 9 L10 12 L6.5 15 M12 15.5 H17"/></g>
+</svg>

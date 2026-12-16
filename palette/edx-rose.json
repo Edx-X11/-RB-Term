@@ -1,0 +1,262 @@
+{
+  "name": "E_DX Rose",
+  "slug": "edx-rose",
+  "version": "1.0.6",
+  "author": "E_DX (Edx-X11)",
+  "license": "MIT",
+  "homepage": "https://github.com/Edx-X11/E_DX-Rose",
+  "description": "A warm, dark rose palette: deep rose-black backgrounds, soft blush text and weather-coloured signals. Made for the EDX Live Weather apps and E_DX SCREEN TERMINAL PLUS.",
+  "groups": [
+    {
+      "id": "night",
+      "name": "Night",
+      "about": "Backgrounds, from the deepest frame to raised surfaces and borders.",
+      "colors": [
+        {
+          "id": "night0",
+          "hex": "#0f080c",
+          "name": "Deep Night",
+          "use": "Outer frame, title bars, terminal and editor gutters"
+        },
+        {
+          "id": "night1",
+          "hex": "#160c12",
+          "name": "Night",
+          "use": "Main background"
+        },
+        {
+          "id": "night2",
+          "hex": "#24131b",
+          "name": "Panel",
+          "use": "Panels, cards, sidebars, inactive tabs"
+        },
+        {
+          "id": "night3",
+          "hex": "#331a26",
+          "name": "Raised",
+          "use": "Buttons, hover, selection, active line"
+        },
+        {
+          "id": "night4",
+          "hex": "#4a2735",
+          "name": "Border",
+          "use": "Borders, dividers, scrollbars, inactive controls"
+        }
+      ]
+    },
+    {
+      "id": "petal",
+      "name": "Petal",
+      "about": "Text, from quiet comments to the brightest highlight.",
+      "colors": [
+        {
+          "id": "petal0",
+          "hex": "#9e8c99",
+          "name": "Fog",
+          "use": "Comments, placeholders, disabled text"
+        },
+        {
+          "id": "petal1",
+          "hex": "#b9a0a7",
+          "name": "Dim",
+          "use": "Secondary text, captions, line numbers"
+        },
+        {
+          "id": "petal2",
+          "hex": "#f1dfe3",
+          "name": "Ink",
+          "use": "Main text"
+        },
+        {
+          "id": "petal3",
+          "hex": "#fff4f6",
+          "name": "Bright",
+          "use": "Selected and emphasised text"
+        }
+      ]
+    },
+    {
+      "id": "bloom",
+      "name": "Bloom",
+      "about": "The rose accents that make it E_DX.",
+      "colors": [
+        {
+          "id": "bloom0",
+          "hex": "#c46b78",
+          "name": "Deep Rose",
+          "use": "Primary buttons, active toggles, focus fill"
+        },
+        {
+          "id": "bloom1",
+          "hex": "#e7a3ad",
+          "name": "Rose",
+          "use": "Headings, accent bars, cursor, keywords"
+        },
+        {
+          "id": "bloom2",
+          "hex": "#f3c1c9",
+          "name": "Blush",
+          "use": "Links, highlights"
+        }
+      ]
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "about": "Signal colours, named after the weather board's conditions.",
+      "colors": [
+        {
+          "id": "storm",
+          "hex": "#c45478",
+          "name": "Storm",
+          "use": "Danger buttons and fills (crashes, delete)"
+        },
+        {
+          "id": "red",
+          "hex": "#ec7a98",
+          "name": "Thunder",
+          "use": "Errors, deletions"
+        },
+        {
+          "id": "amber",
+          "hex": "#f0a359",
+          "name": "Sunset",
+          "use": "Warnings, numbers, modified"
+        },
+        {
+          "id": "green",
+          "hex": "#8fd6a5",
+          "name": "Clear",
+          "use": "Success, strings, additions"
+        },
+        {
+          "id": "cyan",
+          "hex": "#78c2c0",
+          "name": "Mist",
+          "use": "Types, info"
+        },
+        {
+          "id": "blue",
+          "hex": "#6694d9",
+          "name": "Rain",
+          "use": "Functions, information"
+        },
+        {
+          "id": "sky",
+          "hex": "#8cb0e8",
+          "name": "Sky",
+          "use": "Bright blue, properties"
+        },
+        {
+          "id": "lilac",
+          "hex": "#b9a0f0",
+          "name": "Lilac",
+          "use": "Constants, panel messages"
+        },
+        {
+          "id": "dusk",
+          "hex": "#8c6bc7",
+          "name": "Dusk",
+          "use": "Night-time accent, decorators"
+        },
+        {
+          "id": "snow",
+          "hex": "#e0e6f5",
+          "name": "Snow",
+          "use": "Cool white, operators"
+        }
+      ]
+    }
+  ],
+  "ansi": {
+    "black": "#24131b",
+    "red": "#ec7a98",
+    "green": "#8fd6a5",
+    "yellow": "#f0a359",
+    "blue": "#6694d9",
+    "magenta": "#e7a3ad",
+    "cyan": "#78c2c0",
+    "white": "#f1dfe3",
+    "brightBlack": "#8a7682",
+    "brightRed": "#f59ab2",
+    "brightGreen": "#a9e4bb",
+    "brightYellow": "#f5c07f",
+    "brightBlue": "#8cb0e8",
+    "brightMagenta": "#f3c1c9",
+    "brightCyan": "#9ad9d6",
+    "brightWhite": "#fff4f6"
+  },
+  "roles": {
+    "background": "night1",
+    "surface": "night2",
+    "raised": "night3",
+    "frame": "night0",
+    "border": "night4",
+    "text": "petal2",
+    "textMuted": "petal1",
+    "textFaint": "petal0",
+    "textBright": "petal3",
+    "accent": "bloom1",
+    "accentStrong": "bloom0",
+    "link": "bloom2",
+    "error": "red",
+    "danger": "storm",
+    "warning": "amber",
+    "success": "green",
+    "info": "blue",
+    "cursor": "bloom1",
+    "selection": "night3",
+    "selectionText": "petal3"
+  },
+  "variants": [
+    {
+      "id": "dawn",
+      "name": "E_DX Rose Dawn",
+      "slug": "edx-rose-dawn",
+      "light": true,
+      "description": "The light version of E_DX Rose: soft blush backgrounds, deep plum text and rose accents, made for daytime.",
+      "colors": {
+        "night0": "#efe2e5",
+        "night1": "#fbf4f5",
+        "night2": "#f5e9ec",
+        "night3": "#ecd9de",
+        "night4": "#dcc0c7",
+        "petal0": "#725a68",
+        "petal1": "#5c4452",
+        "petal2": "#3a2430",
+        "petal3": "#22121a",
+        "bloom0": "#933f53",
+        "bloom1": "#9e475c",
+        "bloom2": "#8a3449",
+        "storm": "#b0365e",
+        "red": "#ae3249",
+        "amber": "#8d520d",
+        "green": "#26704a",
+        "cyan": "#24706e",
+        "blue": "#3461ad",
+        "sky": "#2f5fae",
+        "lilac": "#7350b8",
+        "dusk": "#6b47a6",
+        "snow": "#556070"
+      },
+      "ansi": {
+        "black": "#3a2430",
+        "red": "#ae3249",
+        "green": "#26704a",
+        "yellow": "#8d520d",
+        "blue": "#3461ad",
+        "magenta": "#9e475c",
+        "cyan": "#24706e",
+        "white": "#dcc0c7",
+        "brightBlack": "#5c4452",
+        "brightRed": "#c8485f",
+        "brightGreen": "#358a59",
+        "brightYellow": "#ad6a1c",
+        "brightBlue": "#4a73bd",
+        "brightMagenta": "#b8606f",
+        "brightCyan": "#2e807d",
+        "brightWhite": "#fbf4f5"
+      }
+    }
+  ]
+}

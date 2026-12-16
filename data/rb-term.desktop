@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=RB-Term
+GenericName=Terminal
+Comment=A terminal in E_DX Rose, for your shell, RBIScript and the RBI Kernel
+Exec=rb-term
+Icon=rb-term
+Terminal=false
+Categories=System;TerminalEmulator;Qt;
+Keywords=terminal;shell;console;command;prompt;rbis;rbiscript;serial;qemu;
+StartupWMClass=rb-term
+Actions=Dropdown;RBIScript;RBIKernel;
+
+[Desktop Action Dropdown]
+Name=Drop-down terminal (F12)
+Exec=rb-term --dropdown
+
+[Desktop Action RBIScript]
+Name=RBIScript
+Exec=rb-term --profile RBIScript
+
+[Desktop Action RBIKernel]
+Name=RBI Kernel in QEMU
+Exec=rb-term --profile "RBI Kernel (QEMU)"

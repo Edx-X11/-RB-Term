@@ -1,0 +1,306 @@
+// Pseudo-terminals, serial ports and TCP on Linux and macOS.
+// Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
+#include "channel.h"
+
+#include <atomic>
+#include <mutex>
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <fcntl.h>
+#include <netdb.h>
+#include <poll.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <termios.h>
+#include <thread>
+#include <unistd.h>
+
+#if defined(__APPLE__)
+#include <util.h>
+#else
+#include <pty.h>
+#endif
+
+namespace rbterm {
+
+namespace {
+
+// Reads a file descriptor on its own thread until it closes or we're told to stop.
+class FdReader {
+public:
+    ~FdReader() { stop(); }
+
+    void start(int fd, std::function<void(std::string_view)> onData, std::function<void()> onEnd)
+    {
+        if (pipe(m_wake) != 0) { m_wake[0] = m_wake[1] = -1; }
+        m_thread = std::thread([this, fd, onData = std::move(onData), onEnd = std::move(onEnd)] {
+            char buf[16384];
+            for (;;) {
+                pollfd fds[2] = {{fd, POLLIN, 0}, {m_wake[0], POLLIN, 0}};
+                const int n = poll(fds, m_wake[0] >= 0 ? 2 : 1, -1);
+                if (n < 0) {
+                    if (errno == EINTR) continue;
+                    break;
+                }
+                if (m_wake[0] >= 0 && (fds[1].revents & POLLIN))
+                    break;
+                if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+                    const ssize_t got = ::read(fd, buf, sizeof buf);
+                    if (got > 0) {
+                        onData(std::string_view(buf, size_t(got)));
+                        continue;
+                    }
+                    if (got < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+                    break;   // 0 (closed) or EIO (the program has gone)
+                }
+            }
+            onEnd();
+        });
+    }
+
+    void stop()
+    {
+        if (m_thread.joinable()) {
+            if (m_wake[1] >= 0) {
+                const char c = 1;
+                (void)!::write(m_wake[1], &c, 1);
+            }
+            if (m_thread.get_id() == std::this_thread::get_id()) m_thread.detach();
+            else m_thread.join();
+        }
+        for (int &fd : m_wake) {
+            if (fd >= 0) ::close(fd);
+            fd = -1;
+        }
+    }
+
+private:
+    std::thread m_thread;
+    int m_wake[2] = {-1, -1};
+};
+
+bool writeAll(int fd, std::string_view bytes)
+{
+    while (!bytes.empty()) {
+        const ssize_t n = ::write(fd, bytes.data(), bytes.size());
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN) {
+                pollfd p{fd, POLLOUT, 0};
+                poll(&p, 1, 1000);
+                continue;
+            }
+            return false;
+        }
+        bytes.remove_prefix(size_t(n));
+    }
+    return true;
+}
+
+class PtyChannel final : public Channel {
+public:
+    PtyChannel(int master, pid_t pid, std::string what) : m_master(master), m_pid(pid), m_what(std::move(what)) {}
+    ~PtyChannel() override { close(); }
+
+    void start(std::function<void(std::string_view)> onData, std::function<void(int)> onClosed) override
+    {
+        m_reader.start(m_master, std::move(onData), [this, onClosed = std::move(onClosed)] {
+            onClosed(reap(true));
+        });
+    }
+
+    bool write(std::string_view bytes) override { return m_master >= 0 && writeAll(m_master, bytes); }
+
+    void resize(int rows, int cols) override
+    {
+        winsize ws{};
+        ws.ws_row = static_cast<unsigned short>(rows);
+        ws.ws_col = static_cast<unsigned short>(cols);
+        if (m_master >= 0) ioctl(m_master, TIOCSWINSZ, &ws);
+    }
+
+    void close() override
+    {
+        if (m_pid > 0 && !m_exited) kill(m_pid, SIGHUP);
+        m_reader.stop();
+        if (m_master >= 0) ::close(m_master);
+        m_master = -1;
+        reap(false);
+    }
+
+    bool running() const override { return !m_exited; }
+    std::string describe() const override { return m_what; }
+
+private:
+    int reap(bool wait)
+    {
+        std::lock_guard<std::mutex> lock(m_reapLock);
+        if (m_pid <= 0 || m_exited) return m_exitCode;
+        int status = 0;
+        // the program may still be finishing; give it a moment, then stop waiting
+        for (int i = 0; i < (wait ? 50 : 1); ++i) {
+            const pid_t r = waitpid(m_pid, &status, WNOHANG);
+            if (r == m_pid) {
+                m_exited = true;
+                m_exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);
+                return m_exitCode;
+            }
+            if (r < 0) { m_exited = true; return m_exitCode; }
+            usleep(20000);
+        }
+        if (!wait) {
+            kill(m_pid, SIGKILL);
+            waitpid(m_pid, &status, 0);
+            m_exited = true;
+        }
+        return m_exitCode;
+    }
+
+    int m_master;
+    pid_t m_pid;
+    std::string m_what;
+    FdReader m_reader;
+    std::atomic<bool> m_exited{false};
+    int m_exitCode = 0;
+    std::mutex m_reapLock;
+};
+
+class FdChannel final : public Channel {
+public:
+    FdChannel(int fd, std::string what) : m_fd(fd), m_what(std::move(what)) {}
+    ~FdChannel() override { close(); }
+    void start(std::function<void(std::string_view)> onData, std::function<void(int)> onClosed) override
+    {
+        m_reader.start(m_fd, std::move(onData), [this, onClosed = std::move(onClosed)] {
+            m_open = false;
+            onClosed(0);
+        });
+    }
+    bool write(std::string_view bytes) override { return m_fd >= 0 && writeAll(m_fd, bytes); }
+    void close() override
+    {
+        m_reader.stop();
+        if (m_fd >= 0) ::close(m_fd);
+        m_fd = -1;
+        m_open = false;
+    }
+    bool running() const override { return m_open; }
+    std::string describe() const override { return m_what; }
+
+private:
+    int m_fd;
+    std::string m_what;
+    FdReader m_reader;
+    std::atomic<bool> m_open{true};
+};
+
+speed_t baudConstant(int baud)
+{
+    switch (baud) {
+    case 9600: return B9600;
+    case 19200: return B19200;
+    case 38400: return B38400;
+    case 57600: return B57600;
+    case 230400: return B230400;
+#ifdef B460800
+    case 460800: return B460800;
+#endif
+#ifdef B921600
+    case 921600: return B921600;
+#endif
+    default: return B115200;
+    }
+}
+
+} // namespace
+
+std::unique_ptr<Channel> spawnProgram(const SpawnOptions &o, std::string *error)
+{
+    const std::string program = o.program.empty() ? defaultShell() : o.program;
+    std::vector<std::string> argv{program};
+    argv.insert(argv.end(), o.args.begin(), o.args.end());
+    const std::string resolved = findProgram(program);
+    if (resolved.empty()) {
+        if (error) *error = "can't find " + program;
+        return nullptr;
+    }
+    const std::string cwd = o.workingDirectory.empty() ? homeDirectory() : o.workingDirectory;
+
+    winsize ws{};
+    ws.ws_row = static_cast<unsigned short>(o.rows);
+    ws.ws_col = static_cast<unsigned short>(o.cols);
+    int master = -1;
+    const pid_t pid = forkpty(&master, nullptr, nullptr, &ws);
+    if (pid < 0) {
+        if (error) *error = std::string("forkpty failed: ") + std::strerror(errno);
+        return nullptr;
+    }
+    if (pid == 0) {
+        // the child: become the program
+        setenv("TERM", "xterm-256color", 1);
+        setenv("COLORTERM", "truecolor", 1);
+        setenv("TERM_PROGRAM", "RB-Term", 1);
+        for (const auto &[k, v] : o.env) setenv(k.c_str(), v.c_str(), 1);
+        if (chdir(cwd.c_str()) != 0) (void)!chdir("/");
+        std::vector<char *> args;
+        for (const auto &a : argv) args.push_back(const_cast<char *>(a.c_str()));
+        args.push_back(nullptr);
+        execv(resolved.c_str(), args.data());
+        const char *msg = "RB-Term: could not start the program\r\n";
+        (void)!::write(2, msg, strlen(msg));
+        _exit(127);
+    }
+    fcntl(master, F_SETFD, FD_CLOEXEC);
+    return std::make_unique<PtyChannel>(master, pid, program);
+}
+
+std::unique_ptr<Channel> openSerial(const std::string &port, int baud, std::string *error)
+{
+    const int fd = ::open(port.c_str(), O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (fd < 0) {
+        if (error) *error = "can't open " + port + ": " + std::strerror(errno);
+        return nullptr;
+    }
+    termios tio{};
+    if (tcgetattr(fd, &tio) == 0) {
+        cfmakeraw(&tio);
+        cfsetispeed(&tio, baudConstant(baud));
+        cfsetospeed(&tio, baudConstant(baud));
+        tio.c_cflag |= CLOCAL | CREAD;
+        tio.c_cc[VMIN] = 1;
+        tio.c_cc[VTIME] = 0;
+        tcsetattr(fd, TCSANOW, &tio);
+    }
+    return std::make_unique<FdChannel>(fd, port + " at " + std::to_string(baud));
+}
+
+std::unique_ptr<Channel> connectTcp(const std::string &host, int port, std::string *error)
+{
+    addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    const std::string service = std::to_string(port);
+    if (const int rc = getaddrinfo(host.c_str(), service.c_str(), &hints, &res); rc != 0) {
+        if (error) *error = "can't find " + host + ": " + gai_strerror(rc);
+        return nullptr;
+    }
+    int fd = -1;
+    for (addrinfo *a = res; a; a = a->ai_next) {
+        fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
+        if (fd < 0) continue;
+        if (::connect(fd, a->ai_addr, a->ai_addrlen) == 0) break;
+        ::close(fd);
+        fd = -1;
+    }
+    freeaddrinfo(res);
+    if (fd < 0) {
+        if (error) *error = "can't connect to " + host + ":" + service + ": " + std::strerror(errno);
+        return nullptr;
+    }
+    return std::make_unique<FdChannel>(fd, host + ":" + service);
+}
+
+} // namespace rbterm

@@ -1,0 +1,392 @@
+// Tests for RB-Term's core: the screen, input, scrollback, colours, settings and real
+// programs in pseudo-terminals. Run with ctest, or ./core_tests.
+// Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
+#include "channel.h"
+#include "profile.h"
+#include "terminal.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace rbterm;
+
+static int g_failed = 0, g_passed = 0;
+static std::vector<std::pair<const char *, std::function<void()>>> &registry()
+{
+    static std::vector<std::pair<const char *, std::function<void()>>> r;
+    return r;
+}
+struct Register {
+    Register(const char *name, std::function<void()> f) { registry().emplace_back(name, std::move(f)); }
+};
+#define TEST(name) static void name(); static Register reg_##name(#name, name); static void name()
+#define CHECK(cond) do { if (cond) ++g_passed; else { ++g_failed; std::printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
+#define CHECK_EQ(a, b) do { const auto _a = (a); const auto _b = (b); if (_a == _b) ++g_passed; else { ++g_failed; \
+    std::printf("  FAIL %s:%d: %s == %s\n    got:  [%s]\n    want: [%s]\n", __FILE__, __LINE__, #a, #b, show(_a).c_str(), show(_b).c_str()); } } while (0)
+
+static std::string show(const std::string &s) { return s; }
+static std::string show(int v) { return std::to_string(v); }
+static std::string show(size_t v) { return std::to_string(v); }
+static std::string show(char32_t c) { char b[16]; std::snprintf(b, sizeof b, "U+%04X", unsigned(c)); return b; }
+static std::string show(Rgb c) { char b[16]; std::snprintf(b, sizeof b, "#%02x%02x%02x", c.r, c.g, c.b); return b; }
+
+TEST(plain_text_lands_on_the_screen)
+{
+    Terminal t(5, 20, kRose);
+    t.feed("hello\r\nworld");
+    CHECK_EQ(t.lineText(0), std::string("hello"));
+    CHECK_EQ(t.lineText(1), std::string("world"));
+    CHECK_EQ(t.cursorRow(), 1);
+    CHECK_EQ(t.cursorCol(), 5);
+}
+
+TEST(rose_colours_for_ansi_codes)
+{
+    Terminal t(3, 20, kRose);
+    t.feed("\x1b[31mR\x1b[32mG\x1b[0mN\x1b[1;34mB");
+    CHECK_EQ(t.cell(0, 0).fg, kRose.ansi[1]);
+    CHECK_EQ(t.cell(0, 1).fg, kRose.ansi[2]);
+    CHECK_EQ(t.cell(0, 2).fg, kRose.foreground);
+    CHECK(t.cell(0, 2).defaultBg);
+    // bold blue shows in bright blue
+    CHECK_EQ(t.cell(0, 3).fg, kRose.ansi[12]);
+    CHECK(t.cell(0, 3).bold);
+}
+
+TEST(true_colour_and_256_colours)
+{
+    Terminal t(3, 20, kRose);
+    t.feed("\x1b[38;2;10;20;30mA\x1b[48;2;200;100;50mB\x1b[38;5;196mC");
+    CHECK_EQ(t.cell(0, 0).fg, (Rgb{10, 20, 30}));
+    CHECK_EQ(t.cell(0, 1).bg, (Rgb{200, 100, 50}));
+    CHECK(!t.cell(0, 1).defaultBg);
+    CHECK_EQ(t.cell(0, 2).fg, (Rgb{255, 0, 0}));
+}
+
+TEST(reverse_video_swaps_colours)
+{
+    Terminal t(2, 10, kRose);
+    t.feed("\x1b[7mX");
+    CHECK_EQ(t.cell(0, 0).fg, kRose.background);
+    CHECK_EQ(t.cell(0, 0).bg, kRose.foreground);
+}
+
+TEST(switching_to_dawn_recolours)
+{
+    Terminal t(2, 10, kRose);
+    t.feed("\x1b[35mM");
+    CHECK_EQ(t.cell(0, 0).fg, kRose.ansi[5]);
+    t.setPalette(kRoseDawn);
+    CHECK_EQ(t.cell(0, 0).fg, kRoseDawn.ansi[5]);
+    CHECK_EQ(t.cell(0, 1).bg, kRoseDawn.background);
+}
+
+TEST(lines_scroll_into_scrollback)
+{
+    Terminal t(3, 10, kRose);
+    for (int i = 0; i < 6; ++i) t.feed("line" + std::to_string(i) + "\r\n");
+    CHECK_EQ(t.scrollbackLines(), 4);
+    CHECK_EQ(t.lineText(-1), std::string("line3"));
+    CHECK_EQ(t.lineText(-4), std::string("line0"));
+    CHECK_EQ(t.lineText(0), std::string("line4"));
+}
+
+TEST(scrollback_has_a_limit)
+{
+    Terminal t(2, 10, kRose);
+    t.setScrollbackLimit(5);
+    for (int i = 0; i < 50; ++i) t.feed("x\r\n");
+    CHECK_EQ(t.scrollbackLines(), 5);
+}
+
+TEST(clear_screen_and_cursor_moves)
+{
+    Terminal t(4, 10, kRose);
+    t.feed("abc\x1b[2J\x1b[3;5Hz");
+    CHECK_EQ(t.lineText(0), std::string(""));
+    CHECK_EQ(t.cell(2, 4).chars[0], char32_t(U'z'));
+}
+
+TEST(unicode_and_wide_characters)
+{
+    Terminal t(2, 10, kRose);
+    t.feed("£é\xe4\xb8\xad!");   // £ é 中 !
+    CHECK_EQ(t.cell(0, 0).chars[0], char32_t(U'£'));
+    CHECK_EQ(t.cell(0, 1).chars[0], char32_t(U'é'));
+    CHECK_EQ(t.cell(0, 2).chars[0], char32_t(0x4E2D));
+    CHECK_EQ(t.cell(0, 2).width, 2);
+    CHECK_EQ(t.cell(0, 4).chars[0], char32_t(U'!'));
+    CHECK_EQ(t.lineText(0), std::string("£é\xe4\xb8\xad!"));
+}
+
+TEST(title_from_osc)
+{
+    Terminal t(2, 10, kRose);
+    std::string seen;
+    t.onTitle = [&](const std::string &s) { seen = s; };
+    t.feed("\x1b]0;RB-Term rocks\x07");
+    CHECK_EQ(t.title(), std::string("RB-Term rocks"));
+    CHECK_EQ(seen, std::string("RB-Term rocks"));
+}
+
+TEST(alternate_screen_comes_back)
+{
+    Terminal t(3, 10, kRose);
+    t.feed("main");
+    t.feed("\x1b[?1049h");
+    CHECK(t.altScreen());
+    t.feed("\x1b[Hfull screen app");
+    t.feed("\x1b[?1049l");
+    CHECK(!t.altScreen());
+    CHECK_EQ(t.lineText(0), std::string("main"));
+}
+
+TEST(selection_text_across_lines)
+{
+    Terminal t(3, 12, kRose);
+    t.feed("first line\r\nsecond line");
+    CHECK_EQ(t.text(0, 6, 1, 5), std::string("line\nsecond"));
+    CHECK_EQ(t.text(1, 5, 0, 6), std::string("line\nsecond"));   // backwards too
+}
+
+TEST(keys_become_bytes)
+{
+    Terminal t(2, 10, kRose);
+    std::string out;
+    t.onOutput = [&](std::string_view s) { out += s; };
+    t.typeChar(U'a');
+    t.typeKey(Key::Enter);
+    t.typeKey(Key::Up);
+    t.typeChar(U'c', Ctrl);
+    t.typeChar(U'£');
+    CHECK_EQ(out, std::string("a\r\x1b[A\x03\xc2\xa3"));
+}
+
+TEST(application_cursor_keys)
+{
+    Terminal t(2, 10, kRose);
+    std::string out;
+    t.onOutput = [&](std::string_view s) { out += s; };
+    t.feed("\x1b[?1h");   // what vim and less ask for
+    t.typeKey(Key::Up);
+    CHECK_EQ(out, std::string("\x1bOA"));
+}
+
+TEST(bracketed_paste)
+{
+    Terminal t(2, 10, kRose);
+    std::string out;
+    t.onOutput = [&](std::string_view s) { out += s; };
+    t.paste("a\nb");
+    CHECK_EQ(out, std::string("a\rb"));
+    out.clear();
+    t.feed("\x1b[?2004h");
+    t.paste("x");
+    CHECK_EQ(out, std::string("\x1b[200~x\x1b[201~"));
+}
+
+TEST(resize_keeps_text)
+{
+    Terminal t(3, 20, kRose);
+    t.feed("keep me");
+    t.resize(10, 40);
+    CHECK_EQ(t.rows(), 10);
+    CHECK_EQ(t.cols(), 40);
+    CHECK_EQ(t.lineText(0), std::string("keep me"));
+}
+
+TEST(utf8_round_trip)
+{
+    const std::string s = "RB £ ¬ 中 🌹";
+    std::string back;
+    for (char32_t c : fromUtf8(s)) back += toUtf8(c);
+    CHECK_EQ(back, s);
+    CHECK_EQ(fromUtf8("\xff" "a").size(), size_t(2));   // bad bytes become U+FFFD
+}
+
+TEST(command_lines_split)
+{
+    auto w = splitCommandLine(R"(qemu -cdrom "my disk.iso" -name 'RBI Kernel' plain)");
+    CHECK_EQ(w.size(), size_t(6));
+    CHECK_EQ(w[2], std::string("my disk.iso"));
+    CHECK_EQ(w[4], std::string("RBI Kernel"));
+}
+
+TEST(settings_round_trip)
+{
+    Ini ini;
+    ini.parse("[general]\ntheme=dawn\nopacity=0.8\nfontSize=13\n\n[profile Shell]\nrunOnStart=baafetch\n\n"
+              "[profile Pico]\ntype=serial\nport=/dev/ttyACM0\nbaud=9600\nabout=my Pico\n");
+    Settings s = Settings::fromIni(ini);
+    CHECK_EQ(s.theme, std::string("dawn"));
+    CHECK_EQ(s.fontSize, 13);
+    CHECK(s.opacity > 0.79 && s.opacity < 0.81);
+    CHECK_EQ(s.profile("Shell")->runOnStart, std::string("baafetch"));
+    const Profile *pico = s.profile("Pico");
+    CHECK_EQ(pico->name, std::string("Pico"));
+    CHECK(pico->type == ProfileType::Serial);
+    CHECK_EQ(pico->baud, 9600);
+    // the built-in profiles are all there
+    CHECK(s.profile("RBIScript")->name == "RBIScript");
+    CHECK(s.profile("RBI Kernel (QEMU)")->command.find("-serial stdio") != std::string::npos);
+    // and survive a save and load
+    Settings again = Settings::fromIni([&] { Ini i; i.parse(s.toIni().serialize()); return i; }());
+    CHECK_EQ(again.profile("Pico")->port, std::string("/dev/ttyACM0"));
+    CHECK_EQ(again.theme, std::string("dawn"));
+}
+
+#ifndef _WIN32
+// Runs a real program in a pseudo-terminal and waits for it.
+struct Run {
+    std::mutex m;
+    std::condition_variable cv;
+    std::string out;
+    bool done = false;
+    int code = -1;
+};
+
+TEST(a_real_program_in_a_pty)
+{
+    SpawnOptions o;
+    o.program = "/bin/sh";
+    o.args = {"-c", "printf 'cols %s lines %s term %s\\n' \"$(tput cols 2>/dev/null || stty size | cut -d' ' -f2)\" \"$(stty size | cut -d' ' -f1)\" \"$TERM\"; exit 3"};
+    o.rows = 30;
+    o.cols = 100;
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) { std::printf("  %s\n", err.c_str()); return; }
+    Run r;
+    ch->start([&](std::string_view s) { std::lock_guard l(r.m); r.out += s; },
+              [&](int code) { std::lock_guard l(r.m); r.done = true; r.code = code; r.cv.notify_all(); });
+    std::unique_lock l(r.m);
+    r.cv.wait_for(l, std::chrono::seconds(10), [&] { return r.done; });
+    CHECK(r.done);
+    CHECK_EQ(r.code, 3);
+    CHECK(r.out.find("cols 100 lines 30 term xterm-256color") != std::string::npos);
+    l.unlock();
+    ch->close();
+}
+
+TEST(typing_into_a_shell_through_the_terminal)
+{
+    Terminal t(10, 60, kRose);
+    SpawnOptions o;
+    o.program = "/bin/sh";
+    o.rows = 10;
+    o.cols = 60;
+    o.env["PS1"] = "rb$ ";
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    std::mutex m;
+    std::string all;
+    std::atomic<bool> closed{false};
+    t.onOutput = [&](std::string_view s) { ch->write(s); };
+    ch->start([&](std::string_view s) { std::lock_guard l(m); all += s; t.feed(s); },
+              [&](int) { closed = true; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    for (char c : std::string("echo $((6*7))")) t.typeChar(char32_t(c));
+    t.typeKey(Key::Enter);
+    for (char c : std::string("exit")) t.typeChar(char32_t(c));
+    t.typeKey(Key::Enter);
+    for (int i = 0; i < 100 && !closed; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(closed.load());
+    std::lock_guard l(m);
+    CHECK(all.find("42") != std::string::npos);
+    ch->close();
+}
+
+TEST(resizing_reaches_the_program)
+{
+    SpawnOptions o;
+    o.program = "/bin/sh";
+    o.args = {"-c", "sleep 0.4; stty size"};
+    o.rows = 24;
+    o.cols = 80;
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    Run r;
+    ch->start([&](std::string_view s) { std::lock_guard l(r.m); r.out += s; },
+              [&](int code) { std::lock_guard l(r.m); r.done = true; r.code = code; r.cv.notify_all(); });
+    ch->resize(33, 111);
+    std::unique_lock l(r.m);
+    r.cv.wait_for(l, std::chrono::seconds(10), [&] { return r.done; });
+    CHECK(r.out.find("33 111") != std::string::npos);
+    l.unlock();
+    ch->close();
+}
+
+TEST(missing_program_reports_an_error)
+{
+    SpawnOptions o;
+    o.program = "/no/such/program-rbterm";
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch == nullptr);
+    CHECK(err.find("can't find") != std::string::npos);
+}
+
+TEST(tcp_to_nowhere_fails_cleanly)
+{
+    std::string err;
+    auto ch = connectTcp("127.0.0.1", 1, &err);
+    CHECK(ch == nullptr);
+    CHECK(!err.empty());
+}
+#else
+// Windows: a real program in a ConPTY pseudo-console
+TEST(a_real_program_in_a_conpty)
+{
+    SpawnOptions o;
+    o.program = "cmd.exe";
+    o.args = {"/c", "echo rbterm says hi & exit 4"};
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) { std::printf("  %s\n", err.c_str()); return; }
+    std::mutex m;
+    std::condition_variable cv;
+    std::string out;
+    bool done = false;
+    int code = -1;
+    ch->start([&](std::string_view s) { std::lock_guard l(m); out += s; },
+              [&](int c) { std::lock_guard l(m); done = true; code = c; cv.notify_all(); });
+    std::unique_lock l(m);
+    cv.wait_for(l, std::chrono::seconds(15), [&] { return done; });
+    CHECK(done);
+    CHECK_EQ(code, 4);
+    CHECK(out.find("rbterm says hi") != std::string::npos);
+    l.unlock();
+    ch->close();
+}
+
+TEST(windows_shell_is_found)
+{
+    CHECK(!defaultShell().empty());
+    CHECK(!findProgram("cmd").empty());
+}
+#endif
+
+int main(int argc, char **argv)
+{
+    const char *only = argc > 1 ? argv[1] : nullptr;
+    for (auto &[name, f] : registry()) {
+        if (only && std::string(name).find(only) == std::string::npos) continue;
+        const int before = g_failed;
+        f();
+        std::printf("%s %s\n", g_failed == before ? "ok  " : "FAIL", name);
+    }
+    std::printf("\n%d checks passed, %d failed\n", g_passed, g_failed);
+    return g_failed ? 1 : 0;
+}
