@@ -84,7 +84,7 @@ jobs:
           $dir = "rb-term-$v-windows-x64"
           New-Item -ItemType Directory -Force -Path "dist/$dir" | Out-Null
           Copy-Item build/rb-term.exe "dist/$dir/"
-          windeployqt --no-translations --release "dist/$dir/rb-term.exe"
+          windeployqt --no-translations --no-opengl-sw --release "dist/$dir/rb-term.exe"
           Copy-Item README.md, LICENSE "dist/$dir/"
           Copy-Item third_party/libvterm/LICENSE "dist/$dir/libvterm-LICENSE.txt"
           New-Item -ItemType Directory -Force -Path out | Out-Null
