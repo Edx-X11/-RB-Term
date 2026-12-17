@@ -73,8 +73,43 @@ jobs:
           $p = Start-Process -FilePath build/rb-term.exe -ArgumentList '--size','900x520','--screenshot','rb-term-windows.png','--screenshot-after','4000','--','cmd','/c',"$PWD\tests\demo.cmd" -PassThru -Wait
           if (-not (Test-Path rb-term-windows.png)) { throw "no screenshot" }
           $env:SCREENSHOT_FULL="1"; python tests/check_screenshot.py rb-term-windows.png
+      - name: Installer (build it, install it silently, run it, uninstall it)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $dir = "dist\rb-term"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item build\rb-term.exe $dir
+          windeployqt --no-translations --release "$dir\rb-term.exe"
+          Copy-Item README.md, LICENSE $dir
+          & $iscc /Qp /DAppVersion="$(Get-Content VERSION).0" /DSourceDir="$PWD\$dir" /DOutputDir="$PWD\out" packaging\windows\rb-term.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+          $setup = (Get-ChildItem out\*-setup.exe).FullName
+          Write-Host "built $setup ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)"
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/NORESTART','/TASKS=contextmenu',"/LOG=$PWD\install.log" -Wait
+          $app = "$env:LOCALAPPDATA\Programs\RB-Term"
+          if (-not (Test-Path "$app\rb-term.exe")) { Get-Content install.log | Select-Object -Last 30; throw "not installed" }
+          if (-not (Test-Path "$app\Qt6Core.dll")) { throw "Qt wasn't installed with it" }
+          $menu = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter "RB-Term.lnk"
+          if (-not $menu) { throw "no Start menu shortcut" }
+          $cmd = (Get-ItemProperty "HKCU:\Software\Classes\Directory\Background\shell\RBTerm\command").'(default)'
+          Write-Host "Explorer runs: $cmd"
+          if ($cmd -notlike '*rb-term.exe*--workdir*%V*') { throw "the Explorer menu item is wrong" }
+          # the installed copy runs on its own (its Qt), in a drive's root the way Explorer passes it, and takes a picture
+          Start-Process "$app\rb-term.exe" -ArgumentList '--size','900x520','--workdir','"C:\."','--screenshot',"$PWD\rb-term-installed.png",'--screenshot-after','4000' -Wait
+          if (-not (Test-Path rb-term-installed.png)) { throw "the installed RB-Term didn't start" }
+          Write-Host "ok   installed in $app, with a Start menu shortcut and the Explorer menu item"
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path "$app\rb-term.exe") { throw "the uninstaller left rb-term.exe behind" }
+          if (Test-Path "HKCU:\Software\Classes\Directory\shell\RBTerm") { throw "the uninstaller left the Explorer menu item" }
+          Write-Host "ok   uninstalled cleanly"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-screenshot
-          path: rb-term-windows.png
+          path: |
+            rb-term-windows.png
+            rb-term-installed.png
+            out/*-setup.exe
