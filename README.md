@@ -27,7 +27,8 @@ Get the newest version from **[Releases](https://github.com/Edx-X11/-RB-Term/rel
 
 | System | File | How |
 |---|---|---|
-| Windows 10 (1809 or newer) and 11 | `rb-term-…-windows-x64.zip` | Unzip anywhere and run `rb-term.exe`. Qt is included. |
+| Windows 10 (1809 or newer) and 11 | `rb-term-…-windows-x64-setup.exe` | Installs for you alone (no admin needed) or for everyone. Adds RB-Term to the Start menu and Win+R, and if you tick it, **Open RB-Term here** to Explorer's right-click menu. Uninstall from Settings → Apps. |
+| Windows, without installing | `rb-term-…-windows-x64.zip` | Unzip anywhere and run `rb-term.exe`. Qt is included. |
 | Arch Linux and CachyOS | from the [RBI packages](https://packages.etworks.xyz/) | Add the repo once, then `sudo pacman -S rb-term`. |
 | Arch Linux and CachyOS, by hand | `rb-term-…-x86_64.pkg.tar.zst` | `sudo pacman -U rb-term-…-x86_64.pkg.tar.zst` |
 | Any Linux | `rb-term-…-source.tar.gz` | [Build it](#build) with CMake and Qt 6. |
@@ -61,9 +62,9 @@ ctest --test-dir build
 ```
 
 Arch Linux and CachyOS: `sudo pacman -S cmake qt6-base qt6-svg kwindowsystem kglobalaccel`.
-Windows: Visual Studio 2022 and Qt 6 from the Qt installer; run `windeployqt rb-term.exe`.
+Windows: Visual Studio 2022 and Qt 6 from the Qt installer; run `windeployqt rb-term.exe`. `packaging/windows/rb-term.iss` makes the installer with Inno Setup 6.
 
-The terminal core (`src/core`) has no Qt in it: the screen, profiles and the channels to programs (forkpty, ConPTY), serial ports and TCP. Its tests type into a real shell on Linux and into `cmd` through ConPTY on Windows. CI builds the window on Arch Linux and Windows, runs a colour demo and checks a screenshot for the palette's colours.
+The terminal core (`src/core`) has no Qt in it: the screen, profiles and the channels to programs (forkpty, ConPTY), serial ports and TCP. Its tests type into a real shell on Linux and into `cmd` through ConPTY on Windows. CI builds the window on Arch Linux and Windows, runs a colour demo and checks a screenshot for the palette's colours, and installs, starts and uninstalls the Windows installer.
 
 ## Part of RBI OS
 

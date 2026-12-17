@@ -84,11 +84,15 @@ jobs:
           $dir = "rb-term-$v-windows-x64"
           New-Item -ItemType Directory -Force -Path "dist/$dir" | Out-Null
           Copy-Item build/rb-term.exe "dist/$dir/"
-          windeployqt --no-translations --release "dist/$dir/rb-term.exe"
+          windeployqt --no-translations --no-opengl-sw --release "dist/$dir/rb-term.exe"
           Copy-Item README.md, LICENSE "dist/$dir/"
           Copy-Item third_party/libvterm/LICENSE "dist/$dir/libvterm-LICENSE.txt"
           New-Item -ItemType Directory -Force -Path out | Out-Null
           Compress-Archive -Path "dist/$dir" -DestinationPath "out/$dir.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp /DAppVersion="$v" /DSourceDir="$PWD\dist\$dir" /DOutputDir="$PWD\out" packaging\windows\rb-term.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -112,7 +116,9 @@ jobs:
           cat > /tmp/notes.md <<NOTES
           RB-Term $v, built from ${GITHUB_SHA::7}.
 
-          - **Windows 10 (1809 or newer) and 11:** unzip \`rb-term-$v-windows-x64.zip\` and run \`rb-term.exe\`.
+          - **Windows 10 (1809 or newer) and 11:** run \`rb-term-$v-windows-x64-setup.exe\`. It installs for you alone (no admin
+            needed) or for everyone, adds RB-Term to the Start menu and, if you like, "Open RB-Term here" to Explorer's
+            right-click menu. Or unzip \`rb-term-$v-windows-x64.zip\` and run \`rb-term.exe\` without installing.
           - **Arch Linux and CachyOS:** \`sudo pacman -U rb-term-$v-1-x86_64.pkg.tar.zst\`, or build it with \`PKGBUILD\`.
           - **Other Linux:** build from \`rb-term-$v-source.tar.gz\` (see the README). \`rb-term-$v-linux-x86_64.tar.gz\`
             is a build for Arch, needing Qt 6 and the KDE Frameworks it lists.
