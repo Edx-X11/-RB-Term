@@ -44,6 +44,8 @@ their bright versions.
 
 ## Tabs and splits come back
 
+![Two tabs and three splits, reopened by RB-Term in CI](https://raw.githubusercontent.com/Edx-X11/-RB-Term/main/docs/screenshot-session.png)
+
 When you close RB-Term, it writes down its tabs and splits: each terminal's profile, the folder it
 was in and which one you were typing in. Next time it opens them again, sizes and all. It doesn't
 restart the programs that were running, only the profiles, so a shell opens where you left it.
