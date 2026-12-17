@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLocalServer>
+#include <QLockFile>
 #include <QLocalSocket>
 #include <QScreen>
 #include <QTimer>
@@ -90,7 +91,15 @@ int main(int argc, char **argv)
     // a command given here runs where RB-Term was started, as in other terminals; --workdir says where
     QString workdir = command.isEmpty() ? QString() : QDir::currentPath();
     if (parser.isSet(workdirOpt) && QFileInfo(parser.value(workdirOpt)).isDir()) workdir = QDir::cleanPath(QFileInfo(parser.value(workdirOpt)).absoluteFilePath());
-    window.newTab(parser.value(profileOpt), command, workdir);
+
+    // The first plain RB-Term window owns the session: it reopens last time's tabs and saves them
+    // when it closes. Others (a second window, "Open RB-Term here", a command) leave it alone.
+    QLockFile sessionLock(MainWindow::sessionPath() + QStringLiteral(".lock"));
+    QDir().mkpath(QFileInfo(MainWindow::sessionPath()).absolutePath());
+    const bool plain = !dropdown && command.isEmpty() && !parser.isSet(workdirOpt) && !parser.isSet(profileOpt);
+    const bool owner = plain && settings.restoreSession && sessionLock.tryLock(0);
+    window.setSessionOwner(owner);
+    if (!(owner && window.restoreSession())) window.newTab(parser.value(profileOpt), command, workdir);
 
     QLocalServer server;
     GlobalHotkey hotkey;
@@ -114,9 +123,10 @@ int main(int argc, char **argv)
 
     if (parser.isSet(shotOpt)) {
         const QString file = parser.value(shotOpt);
-        QTimer::singleShot(parser.value(shotAfterOpt).toInt(), &window, [&window, file] {
+        QTimer::singleShot(parser.value(shotAfterOpt).toInt(), &window, [&window, file, owner] {
             const bool ok = window.grab().save(file);
             std::printf("%s %s\n", ok ? "saved" : "could not save", qPrintable(file));
+            if (owner) window.saveSession();   // as closing would, so tests can check what's kept
             QApplication::exit(ok ? 0 : 1);
         });
     }

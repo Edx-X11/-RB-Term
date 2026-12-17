@@ -47,6 +47,9 @@ SettingsDialog::SettingsDialog(Settings &settings, QWidget *parent) : QDialog(pa
     m_blur = new QCheckBox(tr("Blur what's behind the window (KDE Plasma, Windows)"));
     m_blur->setChecked(settings.blur);
     form->addRow(QString(), m_blur);
+    m_restore = new QCheckBox(tr("Reopen last time's tabs and splits, each in its folder"));
+    m_restore->setChecked(settings.restoreSession);
+    form->addRow(QString(), m_restore);
 
     m_font = new QFontComboBox;
     m_font->setFontFilters(QFontComboBox::MonospacedFonts);
@@ -108,6 +111,7 @@ void SettingsDialog::accept()
     m_settings.theme = m_theme->currentData().toString().toStdString();
     m_settings.opacity = m_opacity->value() / 100.0;
     m_settings.blur = m_blur->isChecked();
+    m_settings.restoreSession = m_restore->isChecked();
     m_settings.font = m_font->currentFont().family().toStdString();
     m_settings.fontSize = m_fontSize->value();
     m_settings.scrollback = m_scrollback->value();

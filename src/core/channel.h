@@ -27,6 +27,8 @@ public:
     virtual bool running() const = 0;
     // A short description for the tab: the program, the port or the address.
     virtual std::string describe() const = 0;
+    // The folder the program is in now, where the system can tell (Linux and macOS); empty otherwise.
+    virtual std::string currentDirectory() const { return {}; }
 };
 
 struct SpawnOptions {

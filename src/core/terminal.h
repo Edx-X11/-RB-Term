@@ -66,6 +66,9 @@ public:
     bool altScreen() const { return m_altScreen; }
     bool mouseReporting() const { return m_mouseMode != 0; }
     const std::string &title() const { return m_title; }
+    // The folder the shell says it's in: OSC 7 (file://host/path, from fish, zsh and others) or
+    // OSC 9;9 ("path", Windows Terminal's convention for PowerShell). Empty until one arrives.
+    const std::string &reportedDirectory() const { return m_directory; }
 
     // The text between two cells (inclusive), rows may be negative (scrollback).
     // Lines join with '\n'; spaces at the end of each line are dropped.
@@ -94,9 +97,11 @@ public:
     std::function<void()> onDamage;                    // something on screen changed
     std::function<void()> onBell;
     std::function<void(const std::string &)> onTitle;
+    std::function<void(const std::string &)> onDirectory;
 
 private:
     friend struct TerminalCallbacks;
+    friend struct TerminalFallbacks;
     Cell convert(const void *vtermCell) const;
     void applyPalette();
 
@@ -111,6 +116,9 @@ private:
     int m_mouseMode = 0;
     CursorShape m_cursorShape = CursorShape::Block;
     std::string m_title;
+    std::string m_directory;
+    std::string m_oscBuffer;   // an OSC string arriving in fragments
+
 };
 
 std::string toUtf8(char32_t ch);

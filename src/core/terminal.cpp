@@ -6,6 +6,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 
 namespace rbterm {
@@ -172,6 +173,64 @@ struct TerminalCallbacks {
     }
 };
 
+// OSC 7 is file://host/path with %XX escapes; on Windows the path looks like /C:/Users/me.
+static std::string decodeFileUrl(const std::string &url)
+{
+    std::string rest;
+    if (url.rfind("file://", 0) == 0) {
+        const size_t slash = url.find('/', 7);
+        if (slash == std::string::npos) return {};
+        rest = url.substr(slash);
+    } else if (!url.empty() && url[0] == '/') {
+        rest = url;
+    } else {
+        return {};
+    }
+    std::string out;
+    for (size_t i = 0; i < rest.size(); ++i) {
+        auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+        if (rest[i] == '%' && i + 2 < rest.size() && hex(rest[i + 1]) >= 0 && hex(rest[i + 2]) >= 0) {
+            out += char(hex(rest[i + 1]) * 16 + hex(rest[i + 2]));
+            i += 2;
+        } else {
+            out += rest[i];
+        }
+    }
+    if (out.size() >= 3 && out[0] == '/' && std::isalpha((unsigned char)out[1]) && out[2] == ':') out.erase(0, 1);   // /C:/x -> C:/x
+    return out;
+}
+
+struct TerminalFallbacks {
+    static int osc(int command, VTermStringFragment frag, void *user)
+    {
+        auto *t = static_cast<Terminal *>(user);
+        if (command != 7 && command != 9) return 0;
+        if (frag.initial) t->m_oscBuffer.clear();
+        if (t->m_oscBuffer.size() < 8192) t->m_oscBuffer.append(frag.str, frag.len);
+        if (!frag.final) return 1;
+        std::string dir;
+        if (command == 7) {
+            dir = decodeFileUrl(t->m_oscBuffer);
+        } else if (t->m_oscBuffer.rfind("9;", 0) == 0) {   // OSC 9;9;"C:\path"
+            dir = t->m_oscBuffer.substr(2);
+            if (dir.size() >= 2 && dir.front() == '"' && dir.back() == '"') dir = dir.substr(1, dir.size() - 2);
+        } else {
+            return 0;   // other OSC 9 uses (notifications) aren't ours
+        }
+        t->m_oscBuffer.clear();
+        if (!dir.empty() && dir != t->m_directory) {
+            t->m_directory = dir;
+            if (t->onDirectory) t->onDirectory(dir);
+        }
+        return 1;
+    }
+};
+
+static const VTermStateFallbacks kFallbacks = {
+    /*control*/ nullptr, /*csi*/ nullptr, /*osc*/ TerminalFallbacks::osc, /*dcs*/ nullptr,
+    /*apc*/ nullptr, /*pm*/ nullptr, /*sos*/ nullptr,
+};
+
 static const VTermScreenCallbacks kScreenCallbacks = {
     /*damage*/ TerminalCallbacks::damage,
     /*moverect*/ nullptr,
@@ -194,6 +253,7 @@ Terminal::Terminal(int rows, int cols, const Palette &palette)
     m_screen = vterm_obtain_screen(m_vt);
     m_state = vterm_obtain_state(m_vt);
     vterm_screen_set_callbacks(m_screen, &kScreenCallbacks, this);
+    vterm_screen_set_unrecognised_fallbacks(m_screen, &kFallbacks, this);
     vterm_screen_set_damage_merge(m_screen, VTERM_DAMAGE_SCROLL);
     vterm_screen_enable_altscreen(m_screen, 1);
     vterm_screen_enable_reflow(m_screen, true);

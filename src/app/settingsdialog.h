@@ -25,6 +25,7 @@ private:
     QComboBox *m_theme, *m_profile;
     QSlider *m_opacity;
     QCheckBox *m_blur;
+    QCheckBox *m_restore = nullptr;
     QFontComboBox *m_font;
     QSpinBox *m_fontSize, *m_scrollback;
     QLineEdit *m_iso, *m_runOnStart;

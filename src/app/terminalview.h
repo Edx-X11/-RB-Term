@@ -35,6 +35,9 @@ public:
     QString title() const;
     bool sessionRunning() const;
     const Profile &profile() const { return m_profile; }
+    // Where the program is now: the shell's own folder (Linux, macOS), else the last folder it
+    // reported (OSC 7 or OSC 9;9, as on Windows), else the folder it started in.
+    QString currentDirectory() const;
     Terminal &terminal() { return *m_terminal; }
 
     void copySelection();
