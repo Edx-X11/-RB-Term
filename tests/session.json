@@ -1,0 +1,22 @@
+{
+  "rb-term-session": 1,
+  "current": 0,
+  "tabs": [
+    {
+      "split": "side-by-side",
+      "sizes": [450, 450],
+      "children": [
+        { "profile": "Shell", "folder": "/tmp/rbt-session/left", "focus": true },
+        {
+          "split": "stacked",
+          "sizes": [260, 260],
+          "children": [
+            { "profile": "Shell", "folder": "/tmp/rbt-session/right top" },
+            { "profile": "Shell", "folder": "/tmp/rbt-session/gone-by-now" }
+          ]
+        }
+      ]
+    },
+    { "split": "side-by-side", "sizes": [900], "children": [ { "profile": "Shell", "folder": "/tmp/rbt-session/second tab" } ] }
+  ]
+}

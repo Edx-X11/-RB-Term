@@ -17,6 +17,9 @@
 #include <termios.h>
 #include <thread>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <libproc.h>
+#endif
 
 #if defined(__APPLE__)
 #include <util.h>
@@ -133,6 +136,25 @@ public:
 
     bool running() const override { return !m_exited; }
     std::string describe() const override { return m_what; }
+
+    // The shell's own folder, so a split or a restored tab starts where you were
+    std::string currentDirectory() const override
+    {
+        if (m_pid <= 0 || m_exited) return {};
+#if defined(__linux__)
+        char buf[4096];
+        const std::string link = "/proc/" + std::to_string(m_pid) + "/cwd";
+        const ssize_t n = readlink(link.c_str(), buf, sizeof buf - 1);
+        if (n <= 0) return {};
+        return std::string(buf, size_t(n));
+#elif defined(__APPLE__)
+        proc_vnodepathinfo info{};
+        if (proc_pidinfo(m_pid, PROC_PIDVNODEPATHINFO, 0, &info, sizeof info) <= 0) return {};
+        return info.pvi_cdir.vip_path;
+#else
+        return {};
+#endif
+    }
 
 private:
     int reap(bool wait)

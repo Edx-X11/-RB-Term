@@ -15,6 +15,14 @@
 #include <QScreen>
 #include <QShortcut>
 #include <QSplitter>
+#include <algorithm>
+#include <QFile>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QStyleHints>
 #include <QTabBar>
 #include <QTabWidget>
@@ -194,7 +202,7 @@ void MainWindow::splitCurrent(Qt::Orientation orientation)
     }
     auto *parent = qobject_cast<QSplitter *>(current->parentWidget());
     if (!parent) return;
-    auto *view = makeView(current->profile(), {});
+    auto *view = makeView(current->profile(), {}, current->currentDirectory());   // the new one starts where you are
     if (parent->orientation() == orientation || parent->count() == 1) {
         parent->setOrientation(orientation);
         parent->insertWidget(parent->indexOf(current) + 1, view);
@@ -345,6 +353,115 @@ void MainWindow::toggleDropdown()
     }
 }
 
+QString MainWindow::sessionPath()
+{
+    return QFileInfo(QString::fromStdString(Settings::configPath())).absoluteDir().filePath(QStringLiteral("session.json"));
+}
+
+static QJsonObject nodeToJson(QWidget *w)
+{
+    QJsonObject o;
+    if (auto *view = qobject_cast<TerminalView *>(w)) {
+        o[QStringLiteral("profile")] = QString::fromStdString(view->profile().name);
+        const QString dir = view->currentDirectory();
+        if (!dir.isEmpty()) o[QStringLiteral("folder")] = dir;
+        if (view->hasFocus()) o[QStringLiteral("focus")] = true;
+    } else if (auto *split = qobject_cast<QSplitter *>(w)) {
+        o[QStringLiteral("split")] = split->orientation() == Qt::Horizontal ? QStringLiteral("side-by-side") : QStringLiteral("stacked");
+        QJsonArray children, sizes;
+        for (int i = 0; i < split->count(); ++i) {
+            const QJsonObject child = nodeToJson(split->widget(i));
+            if (child.isEmpty()) continue;
+            children.append(child);
+            sizes.append(split->sizes().value(i));
+        }
+        o[QStringLiteral("children")] = children;
+        o[QStringLiteral("sizes")] = sizes;
+    }
+    return o;
+}
+
+void MainWindow::saveSession() const
+{
+    QJsonArray tabs;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        const QJsonObject tab = nodeToJson(m_tabs->widget(i));
+        if (!tab.value(QStringLiteral("children")).toArray().isEmpty()) tabs.append(tab);
+    }
+    const QString path = sessionPath();
+    if (tabs.isEmpty()) {
+        QFile::remove(path);
+        return;
+    }
+    QJsonObject root;
+    root[QStringLiteral("rb-term-session")] = 1;
+    root[QStringLiteral("current")] = m_tabs->currentIndex();
+    root[QStringLiteral("tabs")] = tabs;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile f(path);
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        f.commit();
+    }
+}
+
+QWidget *MainWindow::buildFromJson(const QJsonObject &node, int depth, TerminalView **focus)
+{
+    if (depth > 8) return nullptr;   // a damaged file shouldn't take the window down with it
+    if (node.contains(QStringLiteral("profile"))) {
+        const Profile *profile = m_settings.profile(node.value(QStringLiteral("profile")).toString().toStdString());
+        if (!profile) profile = m_settings.profile(m_settings.defaultProfile);
+        if (!profile) return nullptr;
+        QString folder = node.value(QStringLiteral("folder")).toString();
+        if (!folder.isEmpty() && !QFileInfo(folder).isDir()) folder.clear();   // it's gone: the profile's own folder
+        auto *view = makeView(*profile, {}, folder);
+        if (node.value(QStringLiteral("focus")).toBool()) *focus = view;
+        return view;
+    }
+    const QJsonArray children = node.value(QStringLiteral("children")).toArray();
+    auto *split = new QSplitter(node.value(QStringLiteral("split")).toString() == QLatin1String("stacked") ? Qt::Vertical : Qt::Horizontal);
+    split->setChildrenCollapsible(false);
+    for (const QJsonValue &c : children) {
+        if (split->count() >= 8) break;
+        if (QWidget *w = buildFromJson(c.toObject(), depth + 1, focus)) split->addWidget(w);
+    }
+    if (split->count() == 0) {
+        delete split;
+        return nullptr;
+    }
+    QList<int> sizes;
+    for (const QJsonValue &v : node.value(QStringLiteral("sizes")).toArray()) sizes << std::max(1, v.toInt());
+    if (sizes.size() == split->count()) split->setSizes(sizes);
+    return split;
+}
+
+bool MainWindow::restoreSession()
+{
+    QFile f(sessionPath());
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    const QJsonObject root = QJsonDocument::fromJson(f.read(4 * 1024 * 1024)).object();
+    if (root.value(QStringLiteral("rb-term-session")).toInt() != 1) return false;
+    TerminalView *focus = nullptr;
+    for (const QJsonValue &t : root.value(QStringLiteral("tabs")).toArray()) {
+        if (m_tabs->count() >= 30) break;
+        QWidget *w = buildFromJson(t.toObject(), 0, &focus);
+        if (!w) continue;
+        auto *holder = qobject_cast<QSplitter *>(w);
+        if (!holder) {   // a lone view: give it the splitter every tab has
+            holder = new QSplitter(Qt::Horizontal);
+            holder->setChildrenCollapsible(false);
+            holder->addWidget(w);
+        }
+        auto *first = holder->findChild<TerminalView *>();
+        m_tabs->addTab(holder, first ? QString::fromStdString(first->profile().name) : QStringLiteral("RB-Term"));
+    }
+    if (m_tabs->count() == 0) return false;
+    m_tabs->setCurrentIndex(std::clamp(root.value(QStringLiteral("current")).toInt(), 0, m_tabs->count() - 1));
+    TerminalView *target = focus && tabFor(focus) == m_tabs->currentWidget() ? focus : currentView();
+    if (target) QTimer::singleShot(0, target, [target] { target->setFocus(); });
+    return true;
+}
+
 void MainWindow::closeEvent(QCloseEvent *e)
 {
     int running = 0;
@@ -357,6 +474,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
             return;
         }
     }
+    if (m_sessionOwner) saveSession();
     e->accept();
 }
 

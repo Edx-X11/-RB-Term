@@ -136,6 +136,30 @@ TEST(title_from_osc)
     CHECK_EQ(seen, std::string("RB-Term rocks"));
 }
 
+TEST(folder_from_osc_7_and_osc_9_9)
+{
+    Terminal t(2, 20, kRose);
+    std::string seen;
+    t.onDirectory = [&](const std::string &d) { seen = d; };
+    CHECK_EQ(t.reportedDirectory(), std::string());
+    t.feed("\x1b]7;file://rbi-os-live/home/rbi/My%20Projects\x07");
+    CHECK_EQ(t.reportedDirectory(), std::string("/home/rbi/My Projects"));
+    CHECK_EQ(seen, std::string("/home/rbi/My Projects"));
+    // in two pieces, with ESC \ at the end, as some shells send it
+    t.feed("\x1b]7;file://host/srv/mine");
+    t.feed("craft\x1b\\");
+    CHECK_EQ(t.reportedDirectory(), std::string("/srv/minecraft"));
+    // Windows paths through OSC 7, and PowerShell's OSC 9;9
+    t.feed("\x1b]7;file://PC/C:/Users/maddie\x07");
+    CHECK_EQ(t.reportedDirectory(), std::string("C:/Users/maddie"));
+    t.feed("\x1b]9;9;\"C:\\Users\\maddie\\Documents\"\x07");
+    CHECK_EQ(t.reportedDirectory(), std::string("C:\\Users\\maddie\\Documents"));
+    // OSC 9 notifications and junk leave it alone, and nothing reaches the screen
+    t.feed("\x1b]9;build finished\x07\x1b]7;not-a-url\x07");
+    CHECK_EQ(t.reportedDirectory(), std::string("C:\\Users\\maddie\\Documents"));
+    CHECK_EQ(t.lineText(0), std::string());
+}
+
 TEST(alternate_screen_comes_back)
 {
     Terminal t(3, 10, kRose);
@@ -396,6 +420,36 @@ TEST(tcp_to_nowhere_fails_cleanly)
     CHECK(ch == nullptr);
     CHECK(!err.empty());
 }
+TEST(the_shell_folder_follows_cd)
+{
+#if defined(__linux__) || defined(__APPLE__)
+    SpawnOptions o;
+    o.program = "/bin/sh";
+    o.workingDirectory = "/tmp";
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    ch->start([](std::string_view) {}, [](int) {});
+    auto waitFor = [&](const std::string &want) {
+        for (int i = 0; i < 100; ++i) {
+            std::string d = ch->currentDirectory();
+            if (d == want || (d.size() > want.size() && d.compare(d.size() - want.size(), want.size(), want) == 0)) return d;   // macOS: /private/tmp
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        }
+        return ch->currentDirectory();
+    };
+    const std::string first = waitFor("/tmp");
+    CHECK(first.size() >= 4 && first.compare(first.size() - 4, 4, "/tmp") == 0);
+    ch->write("cd /usr\n");
+    CHECK_EQ(waitFor("/usr"), std::string("/usr"));
+    ch->write("exit\n");
+    ch->close();
+    CHECK_EQ(ch->currentDirectory(), std::string());
+#endif
+}
+
+
 #else
 // Windows: a real program in a ConPTY pseudo-console
 TEST(a_real_program_in_a_conpty)

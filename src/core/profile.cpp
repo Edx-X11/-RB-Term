@@ -224,6 +224,7 @@ Settings Settings::fromIni(const Ini &ini)
     s.theme = ini.get("general", "theme", s.theme);
     try { s.opacity = std::clamp(std::stod(ini.get("general", "opacity", "0.92")), 0.3, 1.0); } catch (...) {}
     s.blur = ini.get("general", "blur", "true") != "false";
+    s.restoreSession = ini.get("general", "restore_session", "true") != "false";
     s.font = ini.get("general", "font");
     s.fontSize = std::clamp(toInt(ini.get("general", "fontSize"), 11), 6, 48);
     s.scrollback = std::clamp(toInt(ini.get("general", "scrollback"), 10000), 0, 1000000);
@@ -263,6 +264,7 @@ Ini Settings::toIni() const
     op << opacity;
     ini.set("general", "opacity", op.str());
     ini.set("general", "blur", blur ? "true" : "false");
+    ini.set("general", "restore_session", restoreSession ? "true" : "false");
     ini.set("general", "font", font);
     ini.set("general", "fontSize", std::to_string(fontSize));
     ini.set("general", "scrollback", std::to_string(scrollback));

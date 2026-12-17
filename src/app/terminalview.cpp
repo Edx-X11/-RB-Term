@@ -295,6 +295,16 @@ void TerminalView::resizeEvent(QResizeEvent *)
     placeSearchBar();
 }
 
+QString TerminalView::currentDirectory() const
+{
+    if (m_channel && m_channel->running()) {
+        const std::string d = m_channel->currentDirectory();
+        if (!d.empty()) return QString::fromStdString(d);
+    }
+    if (!m_terminal->reportedDirectory().empty()) return QString::fromStdString(m_terminal->reportedDirectory());
+    return QString::fromStdString(m_profile.workingDirectory);
+}
+
 void TerminalView::startSession(const QString &commandOverride)
 {
     fitToWidget();

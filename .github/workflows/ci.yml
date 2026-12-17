@@ -39,6 +39,25 @@ jobs:
               --screenshot "/tmp/rb-term-$theme.png" --screenshot-after 2500 -- bash "$PWD/tests/demo.sh"
           done
           SCREENSHOT_FULL=1 python3 tests/check_screenshot.py /tmp/rb-term-rose.png /tmp/rb-term-dawn.png
+      - name: Tabs and splits come back
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p "/tmp/rbt-session/left" "/tmp/rbt-session/right top" "/tmp/rbt-session/second tab"
+          chmod -R a+rwx /tmp/rbt-session
+          install -d -o tester /home/tester/.config/rb-term
+          install -o tester tests/session.json /home/tester/.config/rb-term/session.json
+          runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen ./build/rb-term --theme rose --size 900x520 \
+            --screenshot /tmp/rb-term-session.png --screenshot-after 2500
+          cat /home/tester/.config/rb-term/session.json
+          python3 tests/check_session.py /home/tester/.config/rb-term/session.json
+          SCREENSHOT_FULL=1 python3 tests/check_screenshot.py /tmp/rb-term-session.png
+          # a second window doesn't reopen the session while the first has it
+          runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen ./build/rb-term --size 600x300 --screenshot /tmp/first.png --screenshot-after 6000 &
+          sleep 2
+          runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen ./build/rb-term --size 600x300 --screenshot /tmp/second.png --screenshot-after 1500
+          wait
+          python3 tests/check_session.py /home/tester/.config/rb-term/session.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

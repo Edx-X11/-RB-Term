@@ -56,6 +56,7 @@ struct Settings {
     std::string defaultProfile = "Shell";
     std::string dropdownKey = "F12";
     std::string rbiKernelIso;         // for the "RBI Kernel (QEMU)" profile; empty: defaultRbiKernelIso()
+    bool restoreSession = true;       // reopen last time's tabs and splits, each in its folder
     std::vector<Profile> profiles;
 
     static std::string configPath();

@@ -14,6 +14,7 @@ class QToolButton;
 class QMenu;
 class QSplitter;
 class QPropertyAnimation;
+class QJsonObject;
 
 namespace rbterm {
 
@@ -31,6 +32,13 @@ public:
     TerminalView *currentView() const;
     int tabCount() const;
 
+    // Last time's tabs and splits, each with its profile and folder (not the programs that were
+    // running in them). False if there was nothing to restore.
+    bool restoreSession();
+    void saveSession() const;
+    void setSessionOwner(bool owner) { m_sessionOwner = owner; }
+    static QString sessionPath();
+
 protected:
     void closeEvent(QCloseEvent *) override;
     void changeEvent(QEvent *) override;
@@ -45,9 +53,11 @@ private:
     const Palette &currentPalette() const;
     TerminalView *makeView(const Profile &profile, const QString &command, const QString &workingDirectory = {});
     QWidget *tabFor(QWidget *w) const;
+    QWidget *buildFromJson(const QJsonObject &node, int depth, TerminalView **focus);
 
     Settings &m_settings;
     bool m_dropdown;
+    bool m_sessionOwner = false;
     QTabWidget *m_tabs = nullptr;
     QToolButton *m_newTab = nullptr;
     QMenu *m_profileMenu = nullptr;

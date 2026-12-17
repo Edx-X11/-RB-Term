@@ -36,7 +36,7 @@ Every release lists a `SHA256SUMS` file to check downloads with. Windows asks on
 
 ## What it does
 
-- **Tabs and splits**: Ctrl+Shift+T for a tab, Ctrl+Shift+E and Ctrl+Shift+O to split side by side or stacked.
+- **Tabs and splits**: Ctrl+Shift+T for a tab, Ctrl+Shift+E and Ctrl+Shift+O to split side by side or stacked; a split opens in the folder you're in. Next time RB-Term opens, your tabs and splits come back, each in its folder.
 - **Rose and Rose Dawn**: follows your system's light or dark setting, or keeps one. 24-bit colour; the 16 basic colours come from E_DX Rose.
 - **Glass**: a see-through background, blurred by KDE Plasma (with KWin's blur) and Windows 11.
 - **Drop-down**: `rb-term --dropdown` slides a terminal down from the top of the screen; F12 shows and hides it from anywhere on Windows and KDE Plasma.
