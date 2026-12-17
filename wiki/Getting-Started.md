@@ -4,9 +4,15 @@
 
 Every push to `main` makes a [release](https://github.com/Edx-X11/-RB-Term/releases).
 
-**Windows 10 (1809 or newer) and 11:** download `rb-term-<version>-windows-x64.zip`, unzip it
-anywhere and run `rb-term.exe`. It opens PowerShell 7 if you have it, then Windows PowerShell,
-then cmd.
+**Windows 10 (1809 or newer) and 11:** download `rb-term-<version>-windows-x64-setup.exe` and run
+it. Choose **Only for me** (no admin needed) or **For everyone**. It adds RB-Term to the Start menu
+and to Win+R (type `rb-term`), and if you tick it, **Open RB-Term here** to Explorer's right-click
+menu, on a folder or on the empty space inside one (Windows 11: under **Show more options**). A new
+version installs over the old one; uninstall from Settings → Apps. Rather not install?
+`rb-term-<version>-windows-x64.zip` runs from any folder.
+
+RB-Term opens PowerShell 7 if you have it, then Windows PowerShell, then cmd. Installed this way,
+RB-Files finds it for its own **Open RB-Term here**.
 
 **Arch Linux and CachyOS:** add the [RBI package repository](https://packages.etworks.xyz/), then
 

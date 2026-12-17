@@ -178,7 +178,8 @@ def release_box(rel: dict | None) -> tuple[str, str]:
                 '<p class="small">The first release appears here as soon as it\'s built.</p>')
     version = rel["tag_name"].lstrip("v")
     assets = rel.get("assets", [])
-    win = next((a for a in assets if a.get("name", "").endswith("-windows-x64.zip")), None)
+    win = (next((a for a in assets if a.get("name", "").endswith("-windows-x64-setup.exe")), None)
+           or next((a for a in assets if a.get("name", "").endswith("-windows-x64.zip")), None))
     pkg = next((a for a in assets if a.get("name", "").endswith(".pkg.tar.zst")), None)
     links = []
     if win:
@@ -223,9 +224,10 @@ def home(rel: dict | None, shots: set) -> str:
 
 <section class="install" aria-labelledby="install">
   <h2 id="install">Install it</h2>
-  <p><strong>Windows:</strong> unzip <code>rb-term-…-windows-x64.zip</code> from the <a href="{RELEASES}">latest release</a>
-  and run <code>rb-term.exe</code>. <strong>Arch and CachyOS:</strong></p>
-  {code_block("sudo pacman -U rb-term-*-x86_64.pkg.tar.zst")}
+  <p><strong>Windows:</strong> run <code>rb-term-…-windows-x64-setup.exe</code> from the <a href="{RELEASES}">latest release</a>.
+  It installs for you alone or for everyone, and can add <em>Open RB-Term here</em> to Explorer.
+  <strong>Arch and CachyOS:</strong> from the <a href="https://packages.etworks.xyz/">RBI packages</a></p>
+  {code_block("sudo pacman -S rb-term")}
   <p class="small">Other Linux: <a href="building.html">build it</a> with CMake and Qt 6.</p>
 </section>
 

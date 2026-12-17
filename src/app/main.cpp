@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     }
     // a command given here runs where RB-Term was started, as in other terminals; --workdir says where
     QString workdir = command.isEmpty() ? QString() : QDir::currentPath();
-    if (parser.isSet(workdirOpt) && QFileInfo(parser.value(workdirOpt)).isDir()) workdir = QFileInfo(parser.value(workdirOpt)).absoluteFilePath();
+    if (parser.isSet(workdirOpt) && QFileInfo(parser.value(workdirOpt)).isDir()) workdir = QDir::cleanPath(QFileInfo(parser.value(workdirOpt)).absoluteFilePath());
     window.newTab(parser.value(profileOpt), command, workdir);
 
     QLocalServer server;
