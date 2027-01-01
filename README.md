@@ -19,7 +19,9 @@ Your shell, the RBIScript REPL and the RBI Kernel's serial console in tabs and s
 
 <p align="center"><img src="docs/screenshot-dawn.png" alt="RB-Term in Rose Dawn" width="49%"> <img src="docs/screenshot-windows.png" alt="RB-Term on Windows, running cmd" width="49%"></p>
 
-<sub>Screenshots from CI, taken on every change: Arch Linux in Rose and Rose Dawn, and Windows. The see-through parts show black here; on a desktop they show what's behind, blurred.</sub>
+<p align="center"><img src="docs/screenshot-mac.png" alt="RB-Term on a Mac, with the Mac's own window buttons" width="70%"></p>
+
+<sub>Screenshots from CI, taken on every change: Arch Linux in Rose and Rose Dawn, Windows, and macOS. The see-through parts show black here; on a desktop they show what's behind, blurred.</sub>
 
 ## Download
 
