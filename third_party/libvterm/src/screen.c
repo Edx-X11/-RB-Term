@@ -187,14 +187,18 @@ static int putglyph(VTermGlyphInfo *info, VTermPos pos, void *user)
   if(i < VTERM_MAX_CHARS_PER_CELL)
     cell->chars[i] = 0;
 
-  for(int col = 1; col < info->width; col++)
-    getcell(screen, pos.row, pos.col + col)->chars[0] = (uint32_t)-1;
+  /* RB-Term: a wide character in a window one column across has nowhere to put its other half */
+  for(int col = 1; col < info->width; col++) {
+    ScreenCell *half = getcell(screen, pos.row, pos.col + col);
+    if(half)
+      half->chars[0] = (uint32_t)-1;
+  }
 
   VTermRect rect = {
     .start_row = pos.row,
     .end_row   = pos.row+1,
     .start_col = pos.col,
-    .end_col   = pos.col+info->width,
+    .end_col   = pos.col+info->width <= screen->cols ? pos.col+info->width : screen->cols,
   };
 
   cell->pen.protected_cell = info->protected_cell;
@@ -291,7 +295,7 @@ static int erase_internal(VTermRect rect, int selective, void *user)
     for(int col = rect.start_col; col < rect.end_col; col++) {
       ScreenCell *cell = getcell(screen, row, col);
 
-      if(selective && cell->pen.protected_cell)
+      if(!cell || (selective && cell->pen.protected_cell))
         continue;
 
       cell->chars[0] = 0;
@@ -546,7 +550,8 @@ static void resize_buffer(VTermScreen *screen, int bufidx, int new_rows, int new
   while(old_row >= 0) {
     int old_row_end = old_row;
     /* TODO: Stop if dwl or dhl */
-    while(screen->reflow && old_lineinfo && old_row >= 0 && old_lineinfo[old_row].continuation)
+    /* RB-Term: > 0, because a top row can itself carry on from a line that has scrolled away */
+    while(screen->reflow && old_lineinfo && old_row > 0 && old_lineinfo[old_row].continuation)
       old_row--;
     int old_row_start = old_row;
 
@@ -673,8 +678,9 @@ static void resize_buffer(VTermScreen *screen, int bufidx, int new_rows, int new
 
   /* We really expect the cursor position to be set by now */
   if(active && (new_cursor.row == -1 || new_cursor.col == -1)) {
-    fprintf(stderr, "screen_resize failed to update cursor position\n");
-    abort();
+    /* RB-Term: libvterm stops the whole program here. The nearest place that's still on the screen will do. */
+    new_cursor.row = old_cursor.row < new_rows ? old_cursor.row : new_rows - 1;
+    new_cursor.col = old_cursor.col < new_cols ? old_cursor.col : new_cols - 1;
   }
 
   if(old_row >= 0 && bufidx == BUFIDX_PRIMARY) {
@@ -696,7 +702,7 @@ static void resize_buffer(VTermScreen *screen, int bufidx, int new_rows, int new
         break;
 
       VTermPos pos = { .row = new_row };
-      for(pos.col = 0; pos.col < old_cols && pos.col < new_cols; pos.col += screen->sb_buffer[pos.col].width) {
+      for(pos.col = 0; pos.col < old_cols && pos.col < new_cols; pos.col += screen->sb_buffer[pos.col].width > 0 ? screen->sb_buffer[pos.col].width : 1) { /* RB-Term: never stand still */
         VTermScreenCell *src = &screen->sb_buffer[pos.col];
         ScreenCell *dst = &new_buffer[pos.row * new_cols + pos.col];
 

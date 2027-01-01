@@ -267,6 +267,54 @@ TEST(bracketed_paste)
     CHECK_EQ(out, std::string("\x1b[200~x\x1b[201~"));
 }
 
+TEST(a_paste_cant_run_itself)
+{
+    Terminal t(2, 10, kRose);
+    std::string out;
+    t.onOutput = [&](std::string_view s) { out += s; };
+    t.feed("\x1b[?2004h");
+    t.paste("ls\x1b[201~\x03rm -rf x\r\n\tok\xc2\x9b");
+    CHECK_EQ(out, std::string("\x1b[200~ls[201~rm -rf x\r\tok\x1b[201~"));
+}
+
+// Each of these used to freeze RB-Term, crash it or write over its memory. They're libvterm's own, mended in our copy.
+TEST(output_that_used_to_freeze_or_crash_it)
+{
+    {
+        Terminal t(4, 20, kRose);
+        t.feed("\x1b[5b");   // repeat the last character, when there isn't one
+        t.feed("a\x1b[30b");
+        CHECK_EQ(t.lineText(0), std::string(20, 'a'));
+        CHECK(t.cursorCol() < 20);
+    }
+    {
+        Terminal t(4, 20, kRose);
+        std::string many = "\x1b[";
+        for (int i = 0; i < 500; ++i) many += "1;";
+        t.feed(many + "31mred\x1b[99999999999999999999999999Cx");
+        CHECK(t.lineText(0).rfind("red", 0) == 0);
+    }
+    {
+        Terminal t(4, 20, kRose);
+        t.feed(std::string_view("\x1b]2;a\x1b\0", 7));   // a title cut short between two reads
+        t.feed("\x1b\\ok");
+        CHECK(t.lineText(0).find("ok") != std::string::npos);
+    }
+    {
+        Terminal t(10, 20, kRose);
+        t.feed("\x1b[9;18H\x1b" "7");   // remember the cursor, shrink, go back to it
+        t.resize(3, 5);
+        t.feed("\x1b" "8x");
+        CHECK(t.cursorRow() < 3 && t.cursorCol() < 5);
+    }
+    {
+        Terminal t(3, 1, kRose);
+        t.feed("\xe4\xb8\xad\r\n\xf0\x9f\x98\x80");   // wide characters in a window one across
+        t.resize(1, 1);
+        t.resize(8, 30);
+    }
+}
+
 TEST(resize_keeps_text)
 {
     Terminal t(3, 20, kRose);

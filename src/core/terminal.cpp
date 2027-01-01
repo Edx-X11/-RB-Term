@@ -8,6 +8,7 @@ extern "C" {
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <utility>
 
 namespace rbterm {
 
@@ -105,7 +106,7 @@ struct TerminalCallbacks {
         case VTERM_PROP_TITLE:
             // the title may arrive in fragments
             if (val->string.initial) t->m_title.clear();
-            t->m_title.append(val->string.str, val->string.len);
+            if (t->m_title.size() < 4096) t->m_title.append(val->string.str, std::min<size_t>(val->string.len, 4096));
             if (val->string.final && t->onTitle) t->onTitle(t->m_title);
             break;
         default: break;
@@ -147,7 +148,7 @@ struct TerminalCallbacks {
             if (i < int(line.size())) {
                 const Cell &s = line[i];
                 for (int k = 0; k < 6 && k < VTERM_MAX_CHARS_PER_CELL; ++k) c.chars[k] = s.chars[k];
-                c.width = char(s.width);
+                c.width = char(std::max(1, int(s.width)));   // half a wide character, left when the other was written over, is a blank
                 vterm_color_rgb(&c.fg, s.fg.r, s.fg.g, s.fg.b);
                 vterm_color_rgb(&c.bg, s.bg.r, s.bg.g, s.bg.b);
                 if (s.defaultBg) c.bg.type |= VTERM_COLOR_DEFAULT_BG;
@@ -562,8 +563,14 @@ void Terminal::typeKey(Key key, unsigned mods)
 void Terminal::paste(std::string_view text)
 {
     vterm_keyboard_start_paste(m_vt);
+    char32_t before = 0;
     for (char32_t c : fromUtf8(text)) {
+        if (c == U'\n' && std::exchange(before, c) == U'\r') continue;   // a Windows new line is one Return, not two
+        before = c;
         if (c == U'\n') c = U'\r';   // terminals send Return for new lines
+        // A web page can hide control codes in what it has you copy. Escape could end the paste early, and then the rest
+        // would run as if you'd typed it.
+        if ((c < 0x20 && c != U'\r' && c != U'\t') || (c >= 0x7F && c < 0xA0)) continue;
         vterm_keyboard_unichar(m_vt, c, VTERM_MOD_NONE);
     }
     vterm_keyboard_end_paste(m_vt);
