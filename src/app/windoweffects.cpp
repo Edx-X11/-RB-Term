@@ -1,3 +1,4 @@
+#if !defined(__APPLE__)   // the Mac one is in windoweffects_mac.mm
 // Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
 #include "windoweffects.h"
 
@@ -47,3 +48,4 @@ void apply(QWidget *window, bool blur, bool dark)
 }
 
 } // namespace rbterm::WindowEffects
+#endif

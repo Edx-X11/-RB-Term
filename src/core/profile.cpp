@@ -188,6 +188,8 @@ std::vector<Profile> builtinProfiles(const Settings &s)
     serial.baud = 38400;   // the speed the RBI Kernel sets COM1 to
 #ifdef _WIN32
     serial.port = "COM1";
+#elif defined(__APPLE__)
+    serial.port = "/dev/cu.usbserial-0001";
 #else
     serial.port = "/dev/ttyUSB0";
 #endif
@@ -226,7 +228,7 @@ Settings Settings::fromIni(const Ini &ini)
     s.blur = ini.get("general", "blur", "true") != "false";
     s.restoreSession = ini.get("general", "restore_session", "true") != "false";
     s.font = ini.get("general", "font");
-    s.fontSize = std::clamp(toInt(ini.get("general", "fontSize"), 11), 6, 48);
+    s.fontSize = std::clamp(toInt(ini.get("general", "fontSize"), s.fontSize), 6, 48);
     s.scrollback = std::clamp(toInt(ini.get("general", "scrollback"), 10000), 0, 1000000);
     s.defaultProfile = ini.get("general", "defaultProfile", s.defaultProfile);
     s.dropdownKey = ini.get("general", "dropdownKey", s.dropdownKey);

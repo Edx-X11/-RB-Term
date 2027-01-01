@@ -1,7 +1,7 @@
 name: Release
 
 # Every push to main makes a release, v<VERSION>.<run number> (VERSION holds "0.1"):
-# the source, an Arch package built from it, a Linux build and a Windows build.
+# the source, an Arch package built from it, a Linux build, a Windows build and a Mac one.
 
 on:
   push:
@@ -98,8 +98,30 @@ jobs:
           name: windows
           path: out
 
+  macos:
+    needs: linux
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+      - name: Build, test and try it
+        run: |
+          v="${{ needs.linux.outputs.version }}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DRBTERM_VERSION="$v"
+          cmake --build build -j 4
+          ctest --test-dir build --output-on-failure
+          packaging/macos/make-dmg.sh build "out/rb-term-$v-mac.dmg"
+          tests/mac_app.sh "out/rb-term-$v-mac.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out
+
   publish:
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -119,6 +141,9 @@ jobs:
           - **Windows 10 (1809 or newer) and 11:** run \`rb-term-$v-windows-x64-setup.exe\`. It installs for you alone (no admin
             needed) or for everyone, adds RB-Term to the Start menu and, if you like, "Open RB-Term here" to Explorer's
             right-click menu. Or unzip \`rb-term-$v-windows-x64.zip\` and run \`rb-term.exe\` without installing.
+          - **macOS 12 and newer, Apple silicon and Intel:** open \`rb-term-$v-mac.dmg\` and drag RB-Term to Applications. The first
+            time, macOS says it can't check the app, because it isn't signed with a paid certificate: press Done, then
+            System Settings, Privacy & Security, Open Anyway.
           - **Arch Linux and CachyOS:** \`sudo pacman -U rb-term-$v-1-x86_64.pkg.tar.zst\`, or build it with \`PKGBUILD\`.
           - **Other Linux:** build from \`rb-term-$v-source.tar.gz\` (see the README). \`rb-term-$v-linux-x86_64.tar.gz\`
             is a build for Arch, needing Qt 6 and the KDE Frameworks it lists.

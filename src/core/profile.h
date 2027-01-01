@@ -1,5 +1,5 @@
 // Settings and profiles, kept in one INI file:
-//   Linux:   $XDG_CONFIG_HOME/rb-term/rb-term.ini (~/.config/rb-term/rb-term.ini)
+//   Linux and macOS: $XDG_CONFIG_HOME/rb-term/rb-term.ini (~/.config/rb-term/rb-term.ini)
 //   Windows: %APPDATA%\RB-Term\rb-term.ini
 // Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
 #pragma once
@@ -37,7 +37,7 @@ struct Profile {
     std::string command;          // Program: a command line; empty is your shell
     std::string runOnStart;       // Program: typed into the shell once it starts, such as "gromfetch"
     std::string workingDirectory;
-    std::string port;             // Serial: /dev/ttyUSB0 or COM3
+    std::string port;             // Serial: /dev/ttyUSB0, /dev/cu.usbserial-0001 or COM3
     int baud = 115200;
     std::string host = "127.0.0.1"; // Tcp
     int tcpPort = 4444;
@@ -51,7 +51,11 @@ struct Settings {
     double opacity = 0.92;            // the window's background; 1 is solid
     bool blur = true;                 // blur behind the window where the desktop can
     std::string font;                 // empty: the system's fixed-width font
+#ifdef __APPLE__
+    int fontSize = 13;                // a point is smaller on a Mac's screen than elsewhere
+#else
     int fontSize = 11;
+#endif
     int scrollback = 10000;
     std::string defaultProfile = "Shell";
     std::string dropdownKey = "F12";

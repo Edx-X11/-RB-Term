@@ -1,4 +1,4 @@
-// RB-Term: a terminal for Linux, Windows and the RBI Kernel, in E_DX Rose.
+// RB-Term: a terminal for Linux, macOS, Windows and the RBI Kernel, in E_DX Rose.
 // Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
 #include "hotkey.h"
 #include "mainwindow.h"
@@ -27,8 +27,23 @@ static QString serverName()
     return QStringLiteral("rb-term-dropdown-") + qEnvironmentVariable("USER", qEnvironmentVariable("USERNAME"));
 }
 
+#ifdef Q_OS_MACOS
+// Opened from the Dock, an app is only told about the system's own folders, so gromfetch, rbis and QEMU
+// wouldn't be found. Add where people and Homebrew put them.
+static void findEverything()
+{
+    QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    for (const QString &d : {QDir::homePath() + QStringLiteral("/.local/bin"), QStringLiteral("/opt/homebrew/bin"), QStringLiteral("/usr/local/bin")})
+        if (!path.contains(d) && QFileInfo(d).isDir()) path << d;
+    qputenv("PATH", path.join(QLatin1Char(':')).toLocal8Bit());
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_MACOS
+    findEverything();
+#endif
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("RB-Term"));
     QApplication::setApplicationVersion(QStringLiteral(RBTERM_VERSION));
@@ -36,7 +51,7 @@ int main(int argc, char **argv)
     QApplication::setDesktopFileName(QStringLiteral("rb-term"));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("RB-Term: a terminal for Linux, Windows and the RBI Kernel, in E_DX Rose."));
+    parser.setApplicationDescription(QStringLiteral("RB-Term: a terminal for Linux, macOS, Windows and the RBI Kernel, in E_DX Rose."));
     parser.addHelpOption();
     parser.addVersionOption();
     QCommandLineOption profileOpt({QStringLiteral("p"), QStringLiteral("profile")}, QStringLiteral("Open this profile."), QStringLiteral("name"));

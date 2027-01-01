@@ -381,6 +381,30 @@ TEST(typing_into_a_shell_through_the_terminal)
     ch->close();
 }
 
+#ifdef __APPLE__
+TEST(the_shell_is_a_login_shell_on_a_mac)
+{
+    unsetenv("LANG");
+    std::string got, err;
+    std::mutex m;
+    SpawnOptions o;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    ch->start([&](std::string_view b) { std::lock_guard<std::mutex> l(m); got.append(b); }, [](int) {});
+    ch->write("echo \"[$0|$LC_CTYPE]\"\n");
+    bool ok = false;
+    for (int i = 0; i < 250 && !ok; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::lock_guard<std::mutex> l(m);
+        ok = got.find("[-") != std::string::npos && got.find("|UTF-8]") != std::string::npos;
+    }
+    if (!ok) std::printf("the shell said: %s\n", got.c_str());
+    CHECK(ok);
+    ch->close();
+}
+#endif
+
 TEST(resizing_reaches_the_program)
 {
     SpawnOptions o;

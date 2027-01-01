@@ -6,6 +6,7 @@
 #include <mutex>
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <netdb.h>
@@ -270,6 +271,13 @@ std::unique_ptr<Channel> spawnProgram(const SpawnOptions &o, std::string *error)
         std::vector<char *> args;
         for (const auto &a : argv) args.push_back(const_cast<char *>(a.c_str()));
         args.push_back(nullptr);
+#if defined(__APPLE__)
+        // An app started from the Dock knows nothing of your PATH or language. As in Apple's own Terminal,
+        // the shell is a login shell (a name starting with a dash), which reads them from your settings.
+        const std::string login = "-" + resolved.substr(resolved.rfind('/') + 1);
+        if (o.program.empty() && o.args.empty()) args[0] = const_cast<char *>(login.c_str());
+        if (!std::getenv("LANG") && !std::getenv("LC_ALL") && !std::getenv("LC_CTYPE")) setenv("LC_CTYPE", "UTF-8", 1);
+#endif
         execv(resolved.c_str(), args.data());
         const char *msg = "RB-Term: could not start the program\r\n";
         (void)!::write(2, msg, strlen(msg));
@@ -311,8 +319,9 @@ std::unique_ptr<Channel> connectTcp(const std::string &host, int port, std::stri
     }
     int fd = -1;
     for (addrinfo *a = res; a; a = a->ai_next) {
-        fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
+        fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (fd < 0) continue;
+        fcntl(fd, F_SETFD, FD_CLOEXEC);   // macOS has no SOCK_CLOEXEC
         if (::connect(fd, a->ai_addr, a->ai_addrlen) == 0) break;
         ::close(fd);
         fd = -1;

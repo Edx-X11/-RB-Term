@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(RBTerm VERSION 0.1.0 LANGUAGES C CXX)
 
-# RB-Term: a terminal for Linux, Windows and the RBI Kernel, in E_DX Rose.
+# RB-Term: a terminal for Linux, macOS, Windows and the RBI Kernel, in E_DX Rose.
 # https://github.com/Edx-X11/-RB-Term (MIT)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -12,6 +12,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 if(NOT RBTERM_VERSION)
   set(RBTERM_VERSION ${PROJECT_VERSION})
+endif()
+
+if(APPLE)
+  enable_language(OBJCXX)
+  set(CMAKE_OBJCXX_STANDARD 20)
 endif()
 
 option(RBTERM_BUILD_APP "Build the Qt window (needs Qt 6)" ON)
@@ -71,11 +76,31 @@ if(RBTERM_BUILD_APP)
   if(WIN32)
     list(APPEND APP_SOURCES data/rb-term.rc)
   endif()
-  add_executable(rb-term WIN32 ${APP_SOURCES})
+  if(APPLE)
+    list(APPEND APP_SOURCES src/app/windoweffects_mac.mm data/rb-term.icns)
+    set_source_files_properties(data/rb-term.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  endif()
+  add_executable(rb-term WIN32 MACOSX_BUNDLE ${APP_SOURCES})
   target_link_libraries(rb-term PRIVATE rbterm_core Qt6::Widgets Qt6::Network)
   target_compile_definitions(rb-term PRIVATE RBTERM_VERSION="${RBTERM_VERSION}")
+
+  if(RBTERM_BUILD_TESTS)   # what each key sends, in a real terminal view
+    add_executable(key_tests tests/key_tests.cpp src/app/terminalview.cpp)
+    target_link_libraries(key_tests PRIVATE rbterm_core Qt6::Widgets)
+    target_include_directories(key_tests PRIVATE src/app)
+    if(MSVC)
+      target_compile_options(key_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME keys COMMAND key_tests)
+    set_tests_properties(keys PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  endif()
   if(MSVC)
     target_compile_options(rb-term PRIVATE /utf-8)
+  endif()
+
+  if(APPLE)
+    set_target_properties(rb-term PROPERTIES OUTPUT_NAME "RB-Term" MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist)
+    target_link_libraries(rb-term PRIVATE "-framework AppKit" "-framework Carbon")
   endif()
 
   # KDE Plasma extras, when the KDE Frameworks are there: blur behind the window and a global F12
@@ -98,7 +123,7 @@ if(RBTERM_BUILD_APP)
   endif()
 
   include(GNUInstallDirs)
-  install(TARGETS rb-term RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(TARGETS rb-term RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
   if(UNIX AND NOT APPLE)
     install(FILES data/rb-term.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES data/rb-term.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

@@ -42,7 +42,7 @@ struct SpawnOptions {
 // A program in a pseudo-terminal. Returns nullptr and sets *error if it cannot start.
 std::unique_ptr<Channel> spawnProgram(const SpawnOptions &options, std::string *error);
 
-// A serial port: "/dev/ttyUSB0" on Linux, "COM3" on Windows.
+// A serial port: "/dev/ttyUSB0" on Linux, "/dev/cu.usbserial-0001" on macOS, "COM3" on Windows.
 std::unique_ptr<Channel> openSerial(const std::string &port, int baud, std::string *error);
 
 // A TCP connection, such as QEMU's "-serial tcp::4444,server,nowait".
