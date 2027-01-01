@@ -2,6 +2,7 @@
 // Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
 #include "channel.h"
 
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <cerrno>
@@ -32,46 +33,67 @@ namespace rbterm {
 
 namespace {
 
-// Reads a file descriptor on its own thread until it closes or we're told to stop.
-class FdReader {
+// Reads and writes a file descriptor on a thread of its own, until it closes or we're told to stop. Whoever calls write()
+// never waits: a program that isn't reading, or a slow serial line, can't hold up the window.
+class FdPump {
 public:
-    ~FdReader() { stop(); }
+    ~FdPump() { stop(); }
 
     void start(int fd, std::function<void(std::string_view)> onData, std::function<void()> onEnd)
     {
         if (pipe(m_wake) != 0) { m_wake[0] = m_wake[1] = -1; }
+        for (int w : m_wake)
+            if (w >= 0) {
+                fcntl(w, F_SETFD, FD_CLOEXEC);
+                fcntl(w, F_SETFL, O_NONBLOCK);
+            }
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+        int type = 0;
+        socklen_t size = sizeof type;
+        m_socket = getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0;
+#ifdef SO_NOSIGPIPE
+        const int on = 1;
+        if (m_socket) setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
         m_thread = std::thread([this, fd, onData = std::move(onData), onEnd = std::move(onEnd)] {
             char buf[16384];
-            for (;;) {
-                pollfd fds[2] = {{fd, POLLIN, 0}, {m_wake[0], POLLIN, 0}};
-                const int n = poll(fds, m_wake[0] >= 0 ? 2 : 1, -1);
-                if (n < 0) {
+            while (!m_stop) {
+                pollfd fds[2] = {{fd, short(POLLIN | (waiting() ? POLLOUT : 0)), 0}, {m_wake[0], POLLIN, 0}};
+                if (poll(fds, m_wake[0] >= 0 ? 2 : 1, m_wake[0] >= 0 ? -1 : 50) < 0) {
                     if (errno == EINTR) continue;
                     break;
                 }
                 if (m_wake[0] >= 0 && (fds[1].revents & POLLIN))
-                    break;
-                if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+                    while (::read(m_wake[0], buf, sizeof buf) > 0) {}
+                if (m_stop) break;
+                if (fds[0].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
                     const ssize_t got = ::read(fd, buf, sizeof buf);
-                    if (got > 0) {
-                        onData(std::string_view(buf, size_t(got)));
-                        continue;
-                    }
-                    if (got < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-                    break;   // 0 (closed) or EIO (the program has gone)
+                    if (got > 0) onData(std::string_view(buf, size_t(got)));
+                    else if (!(got < 0 && (errno == EINTR || errno == EAGAIN))) break;   // 0 (closed) or EIO (the program has gone)
                 }
+                if (fds[0].revents & POLLOUT) send(fd);
             }
+            m_over = true;
             onEnd();
         });
     }
 
+    bool write(std::string_view bytes)
+    {
+        if (m_over || m_stop) return false;
+        {
+            std::lock_guard<std::mutex> lock(m_lock);
+            m_out.append(bytes);
+        }
+        wake();
+        return true;
+    }
+
     void stop()
     {
+        m_stop = true;
         if (m_thread.joinable()) {
-            if (m_wake[1] >= 0) {
-                const char c = 1;
-                (void)!::write(m_wake[1], &c, 1);
-            }
+            wake();
             if (m_thread.get_id() == std::this_thread::get_id()) m_thread.detach();
             else m_thread.join();
         }
@@ -82,27 +104,45 @@ public:
     }
 
 private:
+    void wake()
+    {
+        const char c = 1;
+        if (m_wake[1] >= 0) (void)!::write(m_wake[1], &c, 1);   // a full pipe is fine: it's awake already
+    }
+
+    bool waiting()
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        return !m_out.empty();
+    }
+
+    void send(int fd)
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        size_t done = 0;
+        while (done < m_out.size()) {
+            const size_t some = std::min<size_t>(m_out.size() - done, 4096);
+            // A connection that has gone would otherwise stop the whole program with SIGPIPE
+#ifdef MSG_NOSIGNAL
+            const ssize_t n = m_socket ? ::send(fd, m_out.data() + done, some, MSG_NOSIGNAL) : ::write(fd, m_out.data() + done, some);
+#else
+            const ssize_t n = ::write(fd, m_out.data() + done, some);
+#endif
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) done = m_out.size();   // gone: reading will notice
+            if (n <= 0) break;
+            done += size_t(n);
+        }
+        m_out.erase(0, done);
+    }
+
     std::thread m_thread;
+    std::mutex m_lock;
+    std::string m_out;
+    std::atomic<bool> m_stop{false}, m_over{false};
+    bool m_socket = false;
     int m_wake[2] = {-1, -1};
 };
-
-bool writeAll(int fd, std::string_view bytes)
-{
-    while (!bytes.empty()) {
-        const ssize_t n = ::write(fd, bytes.data(), bytes.size());
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            if (errno == EAGAIN) {
-                pollfd p{fd, POLLOUT, 0};
-                poll(&p, 1, 1000);
-                continue;
-            }
-            return false;
-        }
-        bytes.remove_prefix(size_t(n));
-    }
-    return true;
-}
 
 class PtyChannel final : public Channel {
 public:
@@ -111,12 +151,12 @@ public:
 
     void start(std::function<void(std::string_view)> onData, std::function<void(int)> onClosed) override
     {
-        m_reader.start(m_master, std::move(onData), [this, onClosed = std::move(onClosed)] {
+        m_pump.start(m_master, std::move(onData), [this, onClosed = std::move(onClosed)] {
             onClosed(reap(true));
         });
     }
 
-    bool write(std::string_view bytes) override { return m_master >= 0 && writeAll(m_master, bytes); }
+    bool write(std::string_view bytes) override { return m_master >= 0 && m_pump.write(bytes); }
 
     void resize(int rows, int cols) override
     {
@@ -129,7 +169,7 @@ public:
     void close() override
     {
         if (m_pid > 0 && !m_exited) kill(m_pid, SIGHUP);
-        m_reader.stop();
+        m_pump.stop();
         if (m_master >= 0) ::close(m_master);
         m_master = -1;
         reap(false);
@@ -185,7 +225,7 @@ private:
     int m_master;
     pid_t m_pid;
     std::string m_what;
-    FdReader m_reader;
+    FdPump m_pump;
     std::atomic<bool> m_exited{false};
     int m_exitCode = 0;
     std::mutex m_reapLock;
@@ -197,15 +237,15 @@ public:
     ~FdChannel() override { close(); }
     void start(std::function<void(std::string_view)> onData, std::function<void(int)> onClosed) override
     {
-        m_reader.start(m_fd, std::move(onData), [this, onClosed = std::move(onClosed)] {
+        m_pump.start(m_fd, std::move(onData), [this, onClosed = std::move(onClosed)] {
             m_open = false;
             onClosed(0);
         });
     }
-    bool write(std::string_view bytes) override { return m_fd >= 0 && writeAll(m_fd, bytes); }
+    bool write(std::string_view bytes) override { return m_fd >= 0 && m_pump.write(bytes); }
     void close() override
     {
-        m_reader.stop();
+        m_pump.stop();
         if (m_fd >= 0) ::close(m_fd);
         m_fd = -1;
         m_open = false;
@@ -216,7 +256,7 @@ public:
 private:
     int m_fd;
     std::string m_what;
-    FdReader m_reader;
+    FdPump m_pump;
     std::atomic<bool> m_open{true};
 };
 

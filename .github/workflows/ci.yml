@@ -28,6 +28,12 @@ jobs:
           cmake --build build
       - name: Core tests
         run: ctest --test-dir build --output-on-failure
+      - name: Random output, with every memory mistake caught
+        run: |
+          cmake -S . -B fuzz -G Ninja -DRBTERM_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_FLAGS=-fsanitize=address,undefined" "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=undefined"
+          cmake --build fuzz
+          fuzz/core_tests | tail -n 3
+          fuzz/fuzz_terminal $((GITHUB_RUN_NUMBER * 20000)) 20000   # new ones each time
       - name: Run it and take a picture
         env:
           QT_QPA_PLATFORM: offscreen

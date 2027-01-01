@@ -25,7 +25,7 @@ F12 for the whole desktop.
 
 | Part | Files | |
 | --- | --- | --- |
-| libvterm | `third_party/libvterm` | parses what programs print into a grid of cells (MIT, unchanged) |
+| libvterm | `third_party/libvterm` | parses what programs print into a grid of cells (MIT, with our fixes, each marked `RB-Term:`) |
 | Terminal | `src/core/terminal.*` | the screen: scrollback, Rose colours, selection, keys to bytes |
 | Channels | `src/core/channel_*.cpp` | programs in a pseudo-terminal (forkpty on Linux and macOS, ConPTY on Windows), serial ports, TCP |
 | Profiles and settings | `src/core/profile.*` | the INI file and the built-in profiles |
@@ -45,6 +45,10 @@ CI also builds the window on Linux (Arch) and Windows, starts it with `tests/dem
 colours (`tests/check_screenshot.py`). On macOS it makes the disk image, opens the app from it with
 `tests/mac_app.sh` and does the same there, on Apple silicon and on Intel. `tests/key_tests.cpp` checks
 what each key sends to the program.
+
+`tests/fuzz_terminal.cpp` throws random output, sizes, pastes and searches at the terminal. CI runs 20,000 new
+sessions on every change with memory checks on. If it fails, it prints the seed, and `fuzz_terminal SEED 1` plays the
+same one again.
 
 ## The colours
 

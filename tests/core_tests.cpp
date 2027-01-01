@@ -6,6 +6,7 @@
 #include "terminal.h"
 
 #include <atomic>
+#include <clocale>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -14,6 +15,11 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 using namespace rbterm;
 
@@ -485,6 +491,93 @@ TEST(missing_program_reports_an_error)
     auto ch = spawnProgram(o, &err);
     CHECK(ch == nullptr);
     CHECK(err.find("can't find") != std::string::npos);
+}
+
+TEST(a_big_paste_never_waits_for_the_program)
+{
+    SpawnOptions o;
+#ifdef _WIN32
+    o.program = "ping";
+    o.args = {"-n", "30", "127.0.0.1"};
+#else
+    o.program = "/bin/sh";
+    o.args = {"-c", "stty raw; sleep 30"};
+#endif
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    ch->start([](std::string_view) {}, [](int) {});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto before = std::chrono::steady_clock::now();
+    ch->write(std::string(400000, 'a'));
+    ch->close();
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(5));
+}
+
+#ifndef _WIN32
+TEST(everything_written_arrives)
+{
+    SpawnOptions o;
+    o.program = "/bin/sh";
+    o.args = {"-c", "stty raw -echo; echo go; head -c 300000 | wc -c; exit 0"};
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    Run r;
+    ch->start([&](std::string_view s) { std::lock_guard l(r.m); r.out += s; r.cv.notify_all(); },
+              [&](int code) { std::lock_guard l(r.m); r.done = true; r.code = code; r.cv.notify_all(); });
+    std::unique_lock l(r.m);
+    r.cv.wait_for(l, std::chrono::seconds(10), [&] { return r.out.find("go") != std::string::npos; });
+    l.unlock();
+    for (int i = 0; i < 30; ++i) ch->write(std::string(10000, char('a' + i % 26)));
+    l.lock();
+    r.cv.wait_for(l, std::chrono::seconds(20), [&] { return r.done; });
+    CHECK(r.done);
+    CHECK(r.out.find("300000") != std::string::npos);
+    l.unlock();
+    ch->close();
+}
+
+TEST(a_lost_connection_doesnt_take_rb_term_with_it)
+{
+    const int server = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof a;
+    CHECK(bind(server, reinterpret_cast<sockaddr *>(&a), size) == 0 && listen(server, 1) == 0 && getsockname(server, reinterpret_cast<sockaddr *>(&a), &size) == 0);
+    std::string err;
+    auto ch = connectTcp("127.0.0.1", ntohs(a.sin_port), &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    const int other = accept(server, nullptr, nullptr);
+    ch->start([](std::string_view) {}, [](int) {});
+    ::close(other);
+    for (int i = 0; i < 10; ++i) {   // writing to it used to stop the whole program
+        ch->write("hello");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK(!ch->running());
+    ::close(server);
+}
+#endif
+
+TEST(settings_read_the_same_in_every_language)
+{
+    const char *was = std::setlocale(LC_ALL, nullptr);
+    const std::string before = was ? was : "C";
+    for (const char *name : {"de_DE.UTF-8", "de_DE.utf8", "de-DE", "fr_FR.UTF-8"})
+        if (std::setlocale(LC_ALL, name)) break;   // 0.5 is written 0,5 there
+    Ini ini;
+    ini.parse("[general]\nopacity=0.5\n");
+    Settings s = Settings::fromIni(ini);
+    CHECK(s.opacity > 0.49 && s.opacity < 0.51);
+    CHECK_EQ(s.toIni().get("general", "opacity"), std::string("0.5"));
+    ini.parse("[general]\nopacity=nan\n");
+    CHECK(Settings::fromIni(ini).opacity > 0.9);
+    std::setlocale(LC_ALL, before.c_str());
 }
 
 TEST(tcp_to_nowhere_fails_cleanly)

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <sstream>
 
 namespace rbterm {
@@ -224,7 +225,12 @@ Settings Settings::fromIni(const Ini &ini)
 {
     Settings s;
     s.theme = ini.get("general", "theme", s.theme);
-    try { s.opacity = std::clamp(std::stod(ini.get("general", "opacity", "0.92")), 0.3, 1.0); } catch (...) {}
+    {   // not std::stod, which reads 0.92 as 0 on a computer that writes it 0,92
+        std::istringstream in(ini.get("general", "opacity"));
+        in.imbue(std::locale::classic());
+        double v = 0;
+        if (in >> v && v == v) s.opacity = std::clamp(v, 0.3, 1.0);
+    }
     s.blur = ini.get("general", "blur", "true") != "false";
     s.restoreSession = ini.get("general", "restore_session", "true") != "false";
     s.font = ini.get("general", "font");
@@ -263,6 +269,7 @@ Ini Settings::toIni() const
     Ini ini;
     ini.set("general", "theme", theme);
     std::ostringstream op;
+    op.imbue(std::locale::classic());
     op << opacity;
     ini.set("general", "opacity", op.str());
     ini.set("general", "blur", blur ? "true" : "false");
