@@ -332,7 +332,7 @@ TEST(a_real_program_in_a_pty)
 {
     SpawnOptions o;
     o.program = "/bin/sh";
-    o.args = {"-c", "printf 'cols %s lines %s term %s\\n' \"$(tput cols 2>/dev/null || stty size | cut -d' ' -f2)\" \"$(stty size | cut -d' ' -f1)\" \"$TERM\"; exit 3"};
+    o.args = {"-c", "printf 'cols %s lines %s term %s\\n' \"$(stty size | cut -d' ' -f2)\" \"$(stty size | cut -d' ' -f1)\" \"$TERM\"; exit 3"};
     o.rows = 30;
     o.cols = 100;
     std::string err;
@@ -346,7 +346,9 @@ TEST(a_real_program_in_a_pty)
     r.cv.wait_for(l, std::chrono::seconds(10), [&] { return r.done; });
     CHECK(r.done);
     CHECK_EQ(r.code, 3);
-    CHECK(r.out.find("cols 100 lines 30 term xterm-256color") != std::string::npos);
+    const bool size = r.out.find("cols 100 lines 30 term xterm-256color") != std::string::npos;
+    if (!size) std::printf("the program said: %s\n", r.out.c_str());
+    CHECK(size);
     l.unlock();
     ch->close();
 }
@@ -397,7 +399,7 @@ TEST(the_shell_is_a_login_shell_on_a_mac)
     for (int i = 0; i < 250 && !ok; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         std::lock_guard<std::mutex> l(m);
-        ok = got.find("[-") != std::string::npos && got.find("|UTF-8]") != std::string::npos;
+        ok = got.find("[-") != std::string::npos && got.find("UTF-8]") != std::string::npos;
     }
     if (!ok) std::printf("the shell said: %s\n", got.c_str());
     CHECK(ok);

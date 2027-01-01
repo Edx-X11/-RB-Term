@@ -27,7 +27,7 @@ RELEASES = f"https://github.com/{REPO}/releases"
 
 GUIDE = [  # (wiki file, page, nav title, description, group)
     ("Getting-Started.md", "getting-started.html", "Get started",
-     "Install RB-Term on Windows or Linux, and find your way round tabs, splits and the drop-down terminal.", "Use it"),
+     "Install RB-Term on Windows, macOS or Linux, and find your way round tabs, splits and the drop-down terminal.", "Use it"),
     ("Profiles.md", "profiles.html", "Profiles",
      "Your shell, RBIScript, the RBI Kernel, serial ports, TCP and your own profiles.", "Use it"),
     ("The-RBI-Kernel.md", "rbi-kernel.html", "The RBI Kernel",
@@ -35,7 +35,7 @@ GUIDE = [  # (wiki file, page, nav title, description, group)
     ("Keyboard-Shortcuts.md", "shortcuts.html", "Keyboard shortcuts", "Every RB-Term shortcut.", "Use it"),
     ("Settings.md", "settings.html", "Settings", "Colours, glass, fonts, scrollback and the settings file.", "Use it"),
     ("Building-and-Testing.md", "building.html", "Building and testing",
-     "Build RB-Term on Linux and Windows, how it fits together, and how CI tests it.", "Project"),
+     "Build RB-Term on Linux, Windows and macOS, how it fits together, and how CI tests it.", "Project"),
     ("FAQ.md", "faq.html", "FAQ", "Answers about blur, F12, fonts and macOS.", "Project"),
     ("Roadmap.md", "roadmap.html", "Roadmap", "What RB-Term does now and what comes next.", "Project"),
 ]
@@ -80,9 +80,9 @@ def jsonld(rel: dict | None) -> str:
     data = {
         "@context": "https://schema.org", "@type": "SoftwareApplication", "@id": SITE_URL + "#app",
         "name": "RB-Term", "alternateName": ["RBTerm", "RB Term"],
-        "description": "A terminal for Linux, Windows and the RBI Kernel, in E_DX Rose: tabs, splits, a drop-down "
+        "description": "A terminal for Linux, Windows, macOS and the RBI Kernel, in E_DX Rose: tabs, splits, a drop-down "
                        "terminal, glass, and profiles for your shell, RBIScript and the RBI Kernel's serial console.",
-        "url": SITE_URL, "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, Windows",
+        "url": SITE_URL, "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, Windows, macOS",
         "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "GBP"},
         "license": "https://opensource.org/licenses/MIT", "downloadUrl": RELEASES,
         "author": {"@type": "Person", "@id": "https://maddie.etworks.xyz/#me", "name": "Maddie/Matta",
@@ -99,7 +99,7 @@ def page(title: str, body: str, current: str, description: str, extra_head: str 
     nav = [("index.html", "Home"), ("getting-started.html", "Get started"), ("profiles.html", "Profiles"),
            ("rbi-kernel.html", "RBI Kernel"), ("docs.html", "Docs"), (f"https://github.com/{REPO}", "GitHub")]
     links = "".join(f'<a href="{href}"{" aria-current=\"page\"" if href == current else ""}>{label}</a>' for href, label in nav)
-    full_title = "RB-Term: a terminal for Linux, Windows and the RBI Kernel" if current == "index.html" else f"{title} · RB-Term"
+    full_title = "RB-Term: a terminal for Linux, Windows, macOS and the RBI Kernel" if current == "index.html" else f"{title} · RB-Term"
     canonical = SITE_URL + ("" if current == "index.html" else current)
     return f"""<!doctype html>
 <html lang="en-GB">
@@ -156,7 +156,7 @@ def page(title: str, body: str, current: str, description: str, extra_head: str 
 
 
 FEATURES = [
-    ("Windows and Linux", "One terminal on both: a real pseudo-terminal through forkpty on Linux and ConPTY on Windows 10 "
+    ("Windows, macOS and Linux", "One terminal on all three: a real pseudo-terminal through forkpty on Linux and macOS, and ConPTY on Windows 10 "
      "and 11, so vim, htop, PowerShell and WSL behave."),
     ("Made for the RBI Kernel", "Boot the RBI Kernel in QEMU with its console in a tab, or plug into a PC running it over "
      "a serial cable. Its colours come through, and you can type at its <code>rbi&gt;</code> prompt."),
@@ -164,10 +164,10 @@ FEATURES = [
     ("Tabs and splits", "Tabs, side-by-side and stacked splits, each with its own profile."),
     ("Drop-down", "<code>rb-term --dropdown</code> slides a terminal down from the top of the screen; F12 shows and hides it."),
     ("E_DX Rose", "Rose by night, Rose Dawn by day, following your desktop. 24-bit colour, and a see-through background "
-     "that KDE Plasma and Windows 11 blur."),
+     "that KDE Plasma, Windows 11 and macOS blur."),
     ("A proper screen", "libvterm, the library behind Neovim's terminal, draws it: Unicode, wide characters, the mouse, "
      "bracketed paste and 10,000 lines of scrollback."),
-    ("Tested on both", "Every change is built and tested on Arch Linux and Windows in CI, and run with a screenshot "
+    ("Tested on all of them", "Every change is built and tested on Arch Linux, Windows and macOS in CI, and run with a screenshot "
      "checked for the palette's colours."),
 ]
 
@@ -180,10 +180,13 @@ def release_box(rel: dict | None) -> tuple[str, str]:
     assets = rel.get("assets", [])
     win = (next((a for a in assets if a.get("name", "").endswith("-windows-x64-setup.exe")), None)
            or next((a for a in assets if a.get("name", "").endswith("-windows-x64.zip")), None))
+    mac = next((a for a in assets if a.get("name", "").endswith("-mac.dmg")), None)
     pkg = next((a for a in assets if a.get("name", "").endswith(".pkg.tar.zst")), None)
     links = []
     if win:
         links.append(f'<a href="{esc(win["browser_download_url"])}">Windows</a>')
+    if mac:
+        links.append(f'<a href="{esc(mac["browser_download_url"])}">macOS</a>')
     if pkg:
         links.append(f'<a href="{esc(pkg["browser_download_url"])}">Arch package</a>')
     extra = (": " + " · ".join(links)) if links else ""
@@ -212,7 +215,7 @@ def home(rel: dict | None, shots: set) -> str:
 <section class="hero">
   <div class="hero-text">
     <p class="eyebrow">RBIndustries · RBI OS</p>
-    <h1>A terminal for Linux, Windows and the RBI Kernel.</h1>
+    <h1>A terminal for Linux, Windows, macOS and the RBI Kernel.</h1>
     <p class="lede">RB-Term runs your shell, the RBIScript REPL and the RBI Kernel's console in tabs and splits, in
     E_DX Rose, with a see-through blurred background and a drop-down mode.</p>
     <div class="actions"><a class="btn" href="getting-started.html">Get started</a>{download}
@@ -226,6 +229,7 @@ def home(rel: dict | None, shots: set) -> str:
   <h2 id="install">Install it</h2>
   <p><strong>Windows:</strong> run <code>rb-term-…-windows-x64-setup.exe</code> from the <a href="{RELEASES}">latest release</a>.
   It installs for you alone or for everyone, and can add <em>Open RB-Term here</em> to Explorer.
+  <strong>macOS:</strong> open <code>rb-term-…-mac.dmg</code> and drag RB-Term to Applications.
   <strong>Arch and CachyOS:</strong> from the <a href="https://packages.etworks.xyz/">RBI packages</a></p>
   {code_block("sudo pacman -S rb-term")}
   <p class="small">Other Linux: <a href="building.html">build it</a> with CMake and Qt 6.</p>
@@ -370,7 +374,7 @@ def main() -> None:
         canvas.save(out / "og.jpg", quality=86)
 
     (out / "index.html").write_text(page("Home", home(rel, shots), "index.html",
-        "RB-Term: a terminal for Linux, Windows and the RBI Kernel, in E_DX Rose. Tabs, splits, a drop-down terminal, "
+        "RB-Term: a terminal for Linux, Windows, macOS and the RBI Kernel, in E_DX Rose. Tabs, splits, a drop-down terminal, "
         "glass, and profiles for your shell, RBIScript and the RBI Kernel.", jsonld(rel)), encoding="utf-8")
     for md_file, page_name, title, desc, _ in GUIDE:
         (out / page_name).write_text(page(title, guide_page(md_file, page_name), page_name, desc), encoding="utf-8")

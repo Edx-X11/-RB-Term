@@ -1,12 +1,12 @@
 # Settings
 
-Open them with Ctrl+, or from the **+** menu.
+Open them with Ctrl+, (⌘, on a Mac) or from the **+** menu.
 
 | Setting | Meaning |
 | --- | --- |
 | Colours | **Follow the system** (Rose when your desktop is dark, Rose Dawn when it's light), **Rose** or **Rose Dawn** |
 | Background | how see-through the background is; 100% is solid |
-| Blur | blur what's behind the window. KDE Plasma (with KWin's blur effect) and Windows 11 do this; elsewhere the background is just see-through. |
+| Blur | blur what's behind the window. KDE Plasma (with KWin's blur effect), Windows 11 and macOS do this; elsewhere the background is just see-through. |
 | Reopen tabs | on by default: RB-Term opens with last time's tabs and splits, each with its profile, in the folder it was in (see below) |
 | Font | any fixed-width font, and its size |
 | Scrollback | how many lines to keep above the screen |
@@ -18,7 +18,7 @@ Open them with Ctrl+, or from the **+** menu.
 
 Everything, profiles included, is in one INI file:
 
-- Linux: `~/.config/rb-term/rb-term.ini` (or `$XDG_CONFIG_HOME/rb-term/rb-term.ini`)
+- Linux and macOS: `~/.config/rb-term/rb-term.ini` (or `$XDG_CONFIG_HOME/rb-term/rb-term.ini`)
 - Windows: `%APPDATA%\RB-Term\rb-term.ini`
 
 ```ini
