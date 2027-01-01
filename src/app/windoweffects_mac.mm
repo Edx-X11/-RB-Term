@@ -40,12 +40,12 @@ void apply(QWidget *window, bool blur, bool dark)
         [frame addSubview:glass positioned:NSWindowBelow relativeTo:view];
         [glass release];
     }
-    // macOS can leave the title where it was before the window had its size, on top of the buttons: lay it out again
+    // Adding the glass makes macOS draw the title bar an old way, with the title on top of the buttons, until the window's
+    // look changes. So change it, and change it straight back.
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *title = [w.title copy];
-        w.title = @"";
-        w.title = title;
-        [title release];
+        w.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+        [w displayIfNeeded];
+        w.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
         frame.needsLayout = YES;
     });
 }
