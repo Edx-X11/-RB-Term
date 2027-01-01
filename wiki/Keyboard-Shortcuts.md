@@ -1,5 +1,7 @@
 # Keyboard Shortcuts
 
+## On Linux and Windows
+
 | Keys | Does |
 | --- | --- |
 | Ctrl+Shift+T | new tab with the default profile |
@@ -17,5 +19,26 @@
 | Ctrl+, | settings |
 | F12 | show or hide the drop-down terminal (with `--dropdown`) |
 
+## On a Mac
+
+Command does the window's jobs, and Control goes to the program as it should (Ctrl+C stops it).
+
+| Keys | Does |
+| --- | --- |
+| ⌘T | new tab |
+| ⌘W | close this terminal |
+| ⌘D, ⇧⌘D | split beside, split below |
+| ⇧⌘], ⇧⌘[ | next and previous tab |
+| ⌘C, ⌘V | copy and paste |
+| ⌘F | find in the scrollback |
+| ⌘K | clear the scrollback |
+| ⌘click | open a link |
+| ⌘=, ⌘- | bigger and smaller text |
+| ⌘, | settings |
+
+Option types your keyboard's own characters, such as # on a British keyboard.
+
+## Everywhere
+
 Everything else goes to the program in the terminal: Ctrl+C, Ctrl+D, Tab, arrows, function keys
-and Alt combinations. Hold Shift to select text in programs that use the mouse (htop, vim).
+and, on Linux and Windows, Alt combinations. Hold Shift to select text in programs that use the mouse (htop, vim).

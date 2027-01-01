@@ -27,12 +27,19 @@ static QColor qcolor(Rgb c, int alpha = 255)
     return QColor(c.r, c.g, c.b, alpha);
 }
 
+// The Control key. On a Mac, Qt gives the name Control to Command and calls the real one Meta.
+#ifdef Q_OS_MACOS
+static constexpr Qt::KeyboardModifier kControl = Qt::MetaModifier;
+#else
+static constexpr Qt::KeyboardModifier kControl = Qt::ControlModifier;
+#endif
+
 static unsigned modsOf(Qt::KeyboardModifiers m)
 {
     unsigned out = NoMods;
     if (m & Qt::ShiftModifier) out |= Shift;
     if (m & Qt::AltModifier) out |= Alt;
-    if (m & Qt::ControlModifier) out |= Ctrl;
+    if (m & kControl) out |= Ctrl;
     return out;
 }
 
@@ -498,6 +505,12 @@ void TerminalView::keyPressEvent(QKeyEvent *e)
         return;
     }
     const unsigned mods = modsOf(e->modifiers());
+#ifdef Q_OS_MACOS
+    if (e->modifiers() & Qt::ControlModifier) {   // Command is for the app, never for the program inside
+        e->ignore();
+        return;
+    }
+#endif
     // Shift+Page Up/Down scroll the view instead of going to the program
     if ((e->modifiers() & Qt::ShiftModifier) && (e->key() == Qt::Key_PageUp || e->key() == Qt::Key_PageDown)) {
         const int step = std::max(1, m_terminal->rows() - 2) * (e->key() == Qt::Key_PageUp ? 1 : -1);
@@ -536,16 +549,20 @@ void TerminalView::keyPressEvent(QKeyEvent *e)
         return;
     }
     // Ctrl+letter and friends: send the control character for the key itself
-    if ((e->modifiers() & Qt::ControlModifier) && e->key() >= Qt::Key_A && e->key() <= Qt::Key_Z) {
+    if ((e->modifiers() & kControl) && e->key() >= Qt::Key_A && e->key() <= Qt::Key_Z) {
         m_terminal->typeChar(char32_t(U'a' + (e->key() - Qt::Key_A)), mods);
         return;
     }
     const QString text = e->text();
     if (text.isEmpty()) return;
     for (char32_t c : text.toUcs4()) {
-        if (c < 0x20 && !(e->modifiers() & Qt::ControlModifier)) continue;
+        if (c < 0x20 && !(e->modifiers() & kControl)) continue;
         // the character already carries Shift; Alt and Ctrl go along
+#ifdef Q_OS_MACOS
+        m_terminal->typeChar(c, mods & ~(Shift | Alt));   // Option makes characters here: Option+3 is # on a British keyboard
+#else
         m_terminal->typeChar(c, mods & ~Shift);
+#endif
     }
 }
 

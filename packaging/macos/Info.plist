@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>RB-Term</string>
+<key>CFBundleDisplayName</key><string>RB-Term</string>
+<key>CFBundleIdentifier</key><string>xyz.etworks.rb-term</string>
+<key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+<key>CFBundleIconFile</key><string>rb-term</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>${RBTERM_VERSION}</string>
+<key>CFBundleVersion</key><string>${RBTERM_VERSION}</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSHumanReadableCopyright</key><string>Maddie/Matta (E_DX). MIT licence.</string>
+</dict></plist>

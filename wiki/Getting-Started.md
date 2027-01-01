@@ -14,6 +14,11 @@ version installs over the old one; uninstall from Settings → Apps. Rather not 
 RB-Term opens PowerShell 7 if you have it, then Windows PowerShell, then cmd. Installed this way,
 RB-Files finds it for its own **Open RB-Term here**.
 
+**macOS 12 or newer:** open `rb-term-<version>-mac.dmg` and drag RB-Term to Applications. It works on
+Apple silicon and Intel. The first time, macOS says it can't check the app: press **Done**, then
+System Settings → Privacy & Security → **Open Anyway**. It opens your own shell as a login shell, so
+Homebrew and your `.zprofile` work.
+
 **Arch Linux and CachyOS:** add the [RBI package repository](https://packages.etworks.xyz/), then
 
 ```sh
@@ -26,6 +31,8 @@ or build it from the release's `PKGBUILD` with `makepkg -si`.
 **Other Linux:** build it from source; see [[Building and Testing]].
 
 ## Find your way round
+
+These are the Linux and Windows keys. On a Mac use ⌘T, ⌘D, ⌘C and so on; see [[Keyboard Shortcuts]].
 
 - **New tab:** Ctrl+Shift+T, or the **+** button. Hold **+** (or click its arrow) for the other
   profiles, splitting, settings and About.
@@ -46,6 +53,8 @@ rb-term --dropdown
 slides a terminal down from the top of the screen. **F12** shows and hides it:
 
 - on **Windows** RB-Term registers F12 for the whole desktop itself
+- on **macOS** it does the same (hold fn for F12 on most Mac keyboards). Start it with
+  `open -na RB-Term --args --dropdown`
 - on **KDE Plasma** it registers F12 through Plasma's global shortcuts (change it in System
   Settings > Keyboard > Shortcuts > RB-Term)
 - elsewhere, bind `rb-term --toggle` to a key in your desktop's keyboard settings

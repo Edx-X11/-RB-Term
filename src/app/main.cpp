@@ -1,10 +1,11 @@
-// RB-Term: a terminal for Linux, Windows and the RBI Kernel, in E_DX Rose.
+// RB-Term: a terminal for Linux, macOS, Windows and the RBI Kernel, in E_DX Rose.
 // Part of RB-Term (MIT), https://github.com/Edx-X11/-RB-Term
 #include "hotkey.h"
 #include "mainwindow.h"
 #include "terminalview.h"
 
 #include <QApplication>
+#include <QProxyStyle>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
@@ -27,8 +28,35 @@ static QString serverName()
     return QStringLiteral("rb-term-dropdown-") + qEnvironmentVariable("USER", qEnvironmentVariable("USERNAME"));
 }
 
+#ifdef Q_OS_MACOS
+// Opened from the Dock, an app is only told about the system's own folders, so gromfetch, rbis and QEMU
+// wouldn't be found. Add where people and Homebrew put them.
+static void findEverything()
+{
+    QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    for (const QString &d : {QDir::homePath() + QStringLiteral("/.local/bin"), QStringLiteral("/opt/homebrew/bin"), QStringLiteral("/usr/local/bin")})
+        if (!path.contains(d) && QFileInfo(d).isDir()) path << d;
+    qputenv("PATH", path.join(QLatin1Char(':')).toLocal8Bit());
+}
+#endif
+
+#ifdef Q_OS_MACOS
+/** Fusion without the line it draws along the tabs, which shows above the + button. */
+class PlainTabs : public QProxyStyle {
+public:
+    PlainTabs() : QProxyStyle(QStringLiteral("Fusion")) {}
+    void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e != PE_FrameTabBarBase) QProxyStyle::drawPrimitive(e, o, p, w);
+    }
+};
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_MACOS
+    findEverything();
+#endif
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("RB-Term"));
     QApplication::setApplicationVersion(QStringLiteral(RBTERM_VERSION));
@@ -36,7 +64,7 @@ int main(int argc, char **argv)
     QApplication::setDesktopFileName(QStringLiteral("rb-term"));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("RB-Term: a terminal for Linux, Windows and the RBI Kernel, in E_DX Rose."));
+    parser.setApplicationDescription(QStringLiteral("RB-Term: a terminal for Linux, macOS, Windows and the RBI Kernel, in E_DX Rose."));
     parser.addHelpOption();
     parser.addVersionOption();
     QCommandLineOption profileOpt({QStringLiteral("p"), QStringLiteral("profile")}, QStringLiteral("Open this profile."), QStringLiteral("name"));
@@ -83,6 +111,10 @@ int main(int argc, char **argv)
         command = quoted.join(QLatin1Char(' '));
     }
 
+#ifdef Q_OS_MACOS
+    // The Mac style paints its own grey strip behind tabs. This one leaves the Rose look alone.
+    QApplication::setStyle(new PlainTabs);
+#endif
     MainWindow window(settings, dropdown);
     if (parser.isSet(sizeOpt)) {
         const QStringList wh = parser.value(sizeOpt).split(QLatin1Char('x'));

@@ -7,6 +7,7 @@
 - profiles for your shell, RBIScript and the RBI Kernel (QEMU, serial, TCP), and your own
 - tabs, splits, the drop-down terminal with a global F12, glass on KDE Plasma and Windows 11
 - settings window and file, CI on Linux and Windows with screenshots, releases with an Arch package
+- a Mac app for Apple silicon and Intel, with a menu bar and ⌘ shortcuts
 - find in the scrollback (Ctrl+Shift+F), with every match highlighted, and Ctrl+click on links
 - tabs and splits that come back next time, each in its folder; splits open where you are
 

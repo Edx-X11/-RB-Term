@@ -132,3 +132,51 @@ jobs:
             rb-term-windows.png
             rb-term-installed.png
             out/*-setup.exe
+
+  macos:
+    name: macOS (Apple silicon and Intel, Qt 6)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DRBTERM_VERSION="$(cat VERSION).0"
+          cmake --build build -j 4
+      - name: Core and key tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Tabs and splits come back
+        run: |
+          mkdir -p "/tmp/rbt-session/left" "/tmp/rbt-session/right top" "/tmp/rbt-session/second tab" ~/.config/rb-term
+          cp tests/session.json ~/.config/rb-term/session.json
+          build/RB-Term.app/Contents/MacOS/RB-Term --theme rose --size 900x520 --screenshot /tmp/session.png --screenshot-after 3500
+          python3 tests/check_session.py ~/.config/rb-term/session.json
+          rm -r ~/.config/rb-term
+      - name: Disk image
+        run: packaging/macos/make-dmg.sh build out/rb-term-mac.dmg && ls -l out
+      - name: Open it for real
+        run: |
+          tests/mac_app.sh out/rb-term-mac.dmg
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install --quiet pillow
+          SCREENSHOT_FULL=1 /tmp/v/bin/python tests/check_screenshot.py rb-term-mac-rose.png rb-term-mac-dawn.png rb-term-mac-dropdown.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos
+          path: |
+            *.png
+            out/*.dmg
+
+  macos-intel:
+    name: The same disk image on an Intel Mac
+    needs: macos
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+      - run: tests/mac_app.sh out/rb-term-mac.dmg

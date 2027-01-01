@@ -1,11 +1,11 @@
 # RB-Term
 
-A terminal for **Linux**, **Windows** and the **RBI Kernel**, in E_DX Rose.
+A terminal for **Linux**, **Windows**, **macOS** and the **RBI Kernel**, in E_DX Rose.
 
 RB-Term runs your shell, the RBIScript REPL and the RBI Kernel's serial console in tabs and
 splits, with a see-through, blurred background and a drop-down mode. It's the terminal of
 [RBiPlaneDE](https://github.com/Edx-X11/RBiPlaneDE) and RBI OS, and it works on any Linux with
-Qt 6 and on Windows 10 and 11.
+Qt 6, on Windows 10 and 11, and on macOS 12 and newer.
 
 - [[Getting Started]]: install it and find your way round
 - [[Profiles]]: your shell, RBIScript, the RBI Kernel, serial ports and your own

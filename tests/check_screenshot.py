@@ -28,6 +28,14 @@ for path in sys.argv[1:]:
 
     want = DAWN if "dawn" in os.path.basename(path) else ROSE
     found = [near(t) for t in want]
+    # nothing in Rose or Dawn is a flat middle grey: a lot of it means the system painted over the theme
+    grey = sum(n for n, c in colours if max(c) - min(c) <= 3 and 150 <= c[0] <= 205) / (img.width * img.height)
+    if grey > 0.01:
+        print("FAIL %s: %.0f%% of it is plain grey" % (path, grey * 100))
+        failed = True
+    if "mac-dawn" in path and any(max(img.getpixel((x, y))) < 90 for x in range(4, 76) for y in range(10, 23)):
+        print("FAIL %s: there's writing on the window's buttons" % path)
+        failed = True
     ok = spread > 8 and sum(found) >= 2
     print("%s %s: %dx%d, %d colours, contrast %.1f, palette colours found %d of %d"
           % ("ok  " if ok else "FAIL", path, img.width, img.height, len(present), spread, sum(found), len(found)))
