@@ -135,6 +135,7 @@ jobs:
 
   macos:
     name: macOS (Apple silicon and Intel, Qt 6)
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'   # Macs are scarce, and Release builds this one on main
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

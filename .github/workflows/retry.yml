@@ -1,0 +1,30 @@
+name: Try again
+
+# GitHub sometimes has no Mac free for hours, and gives up on a job without ever starting it. This starts such jobs
+# again, up to five times. A job that ran and failed is left alone: that needs a person.
+on:
+  workflow_run:
+    workflows: [Release, CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Start jobs again that never got a machine
+        run: |
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100")
+          never=$(jq '[.jobs[] | select((.conclusion == "cancelled" or .conclusion == "failure") and (.runner_name // "") == "" and (.steps | length) == 0)] | length' <<<"$jobs")
+          broken=$(jq '[.jobs[] | select(.conclusion == "failure" and (.runner_name // "") != "")] | length' <<<"$jobs")
+          echo "$never never started, $broken failed"
+          if [ "$never" -gt 0 ] && [ "$broken" -eq 0 ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
+          fi
