@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QStyleHints>
+#include <QHBoxLayout>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
@@ -87,7 +88,12 @@ MainWindow::MainWindow(Settings &settings, bool dropdown, QWidget *parent)
     m_newTab->setMenu(m_profileMenu);
     m_newTab->setPopupMode(QToolButton::MenuButtonPopup);
     connect(m_newTab, &QToolButton::clicked, this, [this] { newTab(); });
-    m_tabs->setCornerWidget(m_newTab, Qt::TopRightCorner);
+    // in a box of its own: QTabWidget places a corner by the size it asks for, and a box asks for the button's minimum too
+    auto *corner = new QWidget(this);
+    auto *cornerRow = new QHBoxLayout(corner);
+    cornerRow->setContentsMargins(0, 0, 4, 0);
+    cornerRow->addWidget(m_newTab);
+    m_tabs->setCornerWidget(corner, Qt::TopRightCorner);
 
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int i) {
         const auto views = m_tabs->widget(i)->findChildren<TerminalView *>();
