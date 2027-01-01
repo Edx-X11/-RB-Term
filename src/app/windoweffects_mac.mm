@@ -40,6 +40,14 @@ void apply(QWidget *window, bool blur, bool dark)
         [frame addSubview:glass positioned:NSWindowBelow relativeTo:view];
         [glass release];
     }
+    // macOS can leave the title where it was before the window had its size, on top of the buttons: lay it out again
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *title = [w.title copy];
+        w.title = @"";
+        w.title = title;
+        [title release];
+        frame.needsLayout = YES;
+    });
 }
 
 } // namespace rbterm::WindowEffects

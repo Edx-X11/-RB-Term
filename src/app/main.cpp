@@ -98,6 +98,10 @@ int main(int argc, char **argv)
         command = quoted.join(QLatin1Char(' '));
     }
 
+#ifdef Q_OS_MACOS
+    // The Mac style paints its own grey strip behind tabs and squeezes the + button. This one leaves the Rose look alone.
+    QApplication::setStyle(QStringLiteral("Fusion"));
+#endif
     MainWindow window(settings, dropdown);
     if (parser.isSet(sizeOpt)) {
         const QStringList wh = parser.value(sizeOpt).split(QLatin1Char('x'));
