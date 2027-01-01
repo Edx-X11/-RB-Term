@@ -67,6 +67,12 @@ endif()
 
 if(RBTERM_BUILD_APP)
   find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network)
+  if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+    # Qt up to 6.8 asks for AGL, which Apple has taken out of macOS. Nothing uses it.
+    get_target_property(gl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+    list(FILTER gl_libs EXCLUDE REGEX "AGL")
+    set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES INTERFACE_LINK_LIBRARIES "${gl_libs}")
+  endif()
   set(CMAKE_AUTOMOC ON)
   set(CMAKE_AUTORCC ON)
   set(APP_SOURCES
