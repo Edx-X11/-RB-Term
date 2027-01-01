@@ -9,7 +9,8 @@ falls back to the profile's own (the home folder).
 import json
 import sys
 
-saved = json.load(open(sys.argv[1], encoding="utf-8"))
+# On a Mac /tmp is a link to /private/tmp, and the system gives the real name.
+saved = json.loads(open(sys.argv[1], encoding="utf-8").read().replace("/private/tmp/", "/tmp/"))
 problems = []
 
 
