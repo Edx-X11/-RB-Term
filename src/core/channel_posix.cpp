@@ -6,6 +6,7 @@
 #include <atomic>
 #include <mutex>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -260,6 +261,31 @@ private:
     std::atomic<bool> m_open{true};
 };
 
+// connect(), but only for so long: an address where nothing answers can otherwise take minutes.
+bool connectBy(int fd, const sockaddr *to, socklen_t size, std::chrono::steady_clock::time_point end)
+{
+    const int flags = fcntl(fd, F_GETFL);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    if (::connect(fd, to, size) != 0) {
+        if (errno != EINPROGRESS && errno != EINTR) return false;
+        for (;;) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
+            pollfd p{fd, POLLOUT, 0};
+            const int n = left > 0 ? poll(&p, 1, int(left)) : 0;
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0) return false;
+            if (n == 0) { errno = ETIMEDOUT; return false; }
+            int why = 0;
+            socklen_t len = sizeof why;
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &why, &len);
+            if (why) { errno = why; return false; }
+            break;
+        }
+    }
+    fcntl(fd, F_SETFL, flags);
+    return true;
+}
+
 speed_t baudConstant(int baud)
 {
     switch (baud) {
@@ -329,7 +355,7 @@ std::unique_ptr<Channel> spawnProgram(const SpawnOptions &o, std::string *error)
 
 std::unique_ptr<Channel> openSerial(const std::string &port, int baud, std::string *error)
 {
-    const int fd = ::open(port.c_str(), O_RDWR | O_NOCTTY | O_CLOEXEC);
+    const int fd = ::open(port.c_str(), O_RDWR | O_NOCTTY | O_CLOEXEC | O_NONBLOCK);   // without it, a port with nothing plugged in waits for ever
     if (fd < 0) {
         if (error) *error = "can't open " + port + ": " + std::strerror(errno);
         return nullptr;
@@ -357,18 +383,20 @@ std::unique_ptr<Channel> connectTcp(const std::string &host, int port, std::stri
         if (error) *error = "can't find " + host + ": " + gai_strerror(rc);
         return nullptr;
     }
-    int fd = -1;
+    int fd = -1, why = 0;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(ConnectSeconds);
     for (addrinfo *a = res; a; a = a->ai_next) {
         fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (fd < 0) continue;
         fcntl(fd, F_SETFD, FD_CLOEXEC);   // macOS has no SOCK_CLOEXEC
-        if (::connect(fd, a->ai_addr, a->ai_addrlen) == 0) break;
+        if (connectBy(fd, a->ai_addr, a->ai_addrlen, end)) break;
+        why = errno;
         ::close(fd);
         fd = -1;
     }
     freeaddrinfo(res);
     if (fd < 0) {
-        if (error) *error = "can't connect to " + host + ":" + service + ": " + std::strerror(errno);
+        if (error) *error = "can't connect to " + host + ":" + service + ": " + std::strerror(why ? why : errno);
         return nullptr;
     }
     return std::make_unique<FdChannel>(fd, host + ":" + service);

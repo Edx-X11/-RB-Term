@@ -46,6 +46,8 @@ std::unique_ptr<Channel> spawnProgram(const SpawnOptions &options, std::string *
 std::unique_ptr<Channel> openSerial(const std::string &port, int baud, std::string *error);
 
 // A TCP connection, such as QEMU's "-serial tcp::4444,server,nowait".
+// Gives up after ConnectSeconds: the window waits for this.
+constexpr int ConnectSeconds = 5;
 std::unique_ptr<Channel> connectTcp(const std::string &host, int port, std::string *error);
 
 // The user's own shell: SHELL (or /bin/sh) on Linux; PowerShell 7, Windows PowerShell or cmd on Windows.

@@ -587,6 +587,28 @@ TEST(tcp_to_nowhere_fails_cleanly)
     CHECK(ch == nullptr);
     CHECK(!err.empty());
 }
+#if defined(__linux__)
+TEST(an_address_that_never_answers_is_given_up_on)
+{
+    // Linux ignores new connections while a full queue waits to be accepted, as a dead address would
+    const int server = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof a;
+    CHECK(bind(server, reinterpret_cast<sockaddr *>(&a), size) == 0 && listen(server, 0) == 0 && getsockname(server, reinterpret_cast<sockaddr *>(&a), &size) == 0);
+    const auto begin = std::chrono::steady_clock::now();
+    std::vector<std::unique_ptr<Channel>> open;
+    std::string err;
+    for (int i = 0; i < 8 && err.empty(); ++i) open.push_back(connectTcp("127.0.0.1", ntohs(a.sin_port), &err));
+    const auto took = std::chrono::steady_clock::now() - begin;
+    CHECK(open.back() == nullptr);
+    CHECK(err.find("timed out") != std::string::npos);
+    CHECK(took >= std::chrono::seconds(ConnectSeconds - 1) && took < std::chrono::seconds(ConnectSeconds + 3));
+    open.clear();
+    ::close(server);
+}
+#endif
 TEST(the_shell_folder_follows_cd)
 {
 #if defined(__linux__) || defined(__APPLE__)
