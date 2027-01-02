@@ -334,6 +334,26 @@ std::unique_ptr<Channel> openSerial(const std::string &port, int baud, std::stri
     return std::make_unique<HandleChannel>(h, port + " at " + std::to_string(baud));
 }
 
+// connect(), but only for so long: an address where nothing answers can otherwise take most of a minute.
+static bool connectBy(SOCKET s, const sockaddr *to, int size, ULONGLONG end)
+{
+    u_long on = 1, off = 0;
+    ioctlsocket(s, FIONBIO, &on);
+    if (::connect(s, to, size) != 0) {
+        if (WSAGetLastError() != WSAEWOULDBLOCK) return false;
+        const ULONGLONG now = GetTickCount64();
+        if (now >= end) return false;
+        fd_set yes, no;
+        FD_ZERO(&yes);
+        FD_ZERO(&no);
+        FD_SET(s, &yes);
+        FD_SET(s, &no);
+        timeval t{long((end - now) / 1000), long((end - now) % 1000 * 1000)};
+        if (select(0, nullptr, &yes, &no, &t) <= 0 || FD_ISSET(s, &no) || !FD_ISSET(s, &yes)) return false;
+    }
+    return ioctlsocket(s, FIONBIO, &off) == 0;
+}
+
 std::unique_ptr<Channel> connectTcp(const std::string &host, int port, std::string *error)
 {
     static const bool started = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }();
@@ -350,10 +370,11 @@ std::unique_ptr<Channel> connectTcp(const std::string &host, int port, std::stri
         return nullptr;
     }
     SOCKET s = INVALID_SOCKET;
+    const ULONGLONG end = GetTickCount64() + ConnectSeconds * 1000;
     for (addrinfo *a = res; a; a = a->ai_next) {
         s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (s == INVALID_SOCKET) continue;
-        if (::connect(s, a->ai_addr, int(a->ai_addrlen)) == 0) break;
+        if (connectBy(s, a->ai_addr, int(a->ai_addrlen), end)) break;
         closesocket(s);
         s = INVALID_SOCKET;
     }

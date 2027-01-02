@@ -28,6 +28,15 @@ static void putglyph(VTermState *state, const uint32_t chars[], int width, VTerm
   DEBUG_LOG("libvterm: Unhandled putglyph U+%04x at (%d,%d)\n", chars[0], pos.col, pos.row);
 }
 
+/* RB-Term: the cursor has to be on the screen before anything uses it to find a cell, whatever a program sent before. */
+static void stay_on_screen(VTermState *state)
+{
+  if(state->pos.row > state->rows - 1) state->pos.row = state->rows - 1;
+  if(state->pos.col > state->cols - 1) state->pos.col = state->cols - 1;
+  if(state->pos.row < 0) state->pos.row = 0;
+  if(state->pos.col < 0) state->pos.col = 0;
+}
+
 static void updatecursor(VTermState *state, VTermPos *oldpos, int cancel_phantom)
 {
   if(state->pos.col == oldpos->col && state->pos.row == oldpos->row)
@@ -112,6 +121,12 @@ INTERNAL void vterm_state_free(VTermState *state)
 
 static void scroll(VTermState *state, VTermRect rect, int downward, int rightward)
 {
+  /* RB-Term: nothing to scroll in an empty area, and never past the edges */
+  if(rect.end_row > state->rows) rect.end_row = state->rows;
+  if(rect.end_col > state->cols) rect.end_col = state->cols;
+  if(rect.start_row < 0 || rect.start_col < 0 || rect.start_row >= rect.end_row || rect.start_col >= rect.end_col)
+    return;
+
   if(!downward && !rightward)
     return;
 
@@ -300,6 +315,7 @@ static void set_lineinfo(VTermState *state, int row, int force, int dwl, int dhl
 static int on_text(const char bytes[], size_t len, void *user)
 {
   VTermState *state = user;
+  stay_on_screen(state);
 
   VTermPos oldpos = state->pos;
 
@@ -477,6 +493,7 @@ static int on_text(const char bytes[], size_t len, void *user)
 static int on_control(unsigned char control, void *user)
 {
   VTermState *state = user;
+  stay_on_screen(state);
 
   VTermPos oldpos = state->pos;
 
@@ -605,6 +622,9 @@ static void savecursor(VTermState *state, int save)
     VTermPos oldpos = state->pos;
 
     state->pos = state->saved.pos;
+    /* RB-Term: the window may have shrunk since */
+    if(state->pos.row > state->rows - 1) state->pos.row = state->rows - 1;
+    if(state->pos.col > state->cols - 1) state->pos.col = state->cols - 1;
 
     settermprop_bool(state, VTERM_PROP_CURSORVISIBLE, state->saved.mode.cursor_visible);
     settermprop_bool(state, VTERM_PROP_CURSORBLINK,   state->saved.mode.cursor_blink);
@@ -619,6 +639,7 @@ static void savecursor(VTermState *state, int save)
 static int on_escape(const char *bytes, size_t len, void *user)
 {
   VTermState *state = user;
+  stay_on_screen(state);
 
   /* Easier to decode this from the first byte, even though the final
    * byte terminates it
@@ -954,6 +975,7 @@ static void request_version_string(VTermState *state)
 static int on_csi(const char *leader, const long args[], int argcount, const char *intermed, char command, void *user)
 {
   VTermState *state = user;
+  stay_on_screen(state);
   int leader_byte = 0;
   int intermed_byte = 0;
   int cancel_phantom = 1;
@@ -1262,10 +1284,15 @@ static int on_csi(const char *leader, const long args[], int argcount, const cha
     count = CSI_ARG_COUNT(args[0]);
     col = state->pos.col + count;
     UBOUND(col, row_width);
-    while (state->pos.col < col) {
+    /* RB-Term: with nothing printed yet there's nothing to repeat (the width is 0, and this never ended), and a wide
+     * character or a full line mustn't leave the cursor past the edge */
+    if (state->combine_width < 1 || !state->combine_chars[0])
+      break;
+    while (state->pos.col < col && state->pos.col + state->combine_width <= row_width) {
       putglyph(state, state->combine_chars, state->combine_width, state->pos);
       state->pos.col += state->combine_width;
     }
+    UBOUND(state->pos.col, row_width - 1);
     if (state->pos.col + state->combine_width >= row_width) {
       if (state->mode.autowrap) {
         state->at_phantom = 1;
@@ -2011,6 +2038,15 @@ static int on_resize(int rows, int cols, void *user)
     UBOUND(state->scrollregion_bottom, state->rows);
   if(state->scrollregion_right > -1)
     UBOUND(state->scrollregion_right, state->cols);
+  /* RB-Term: margins that no longer fit the smaller window go back to the whole of it */
+  if(state->scrollregion_top >= SCROLLREGION_BOTTOM(state) - 1) {
+    state->scrollregion_top = 0;
+    state->scrollregion_bottom = -1;
+  }
+  if(state->scrollregion_left >= SCROLLREGION_RIGHT(state) - 1) {
+    state->scrollregion_left = 0;
+    state->scrollregion_right = -1;
+  }
 
   VTermStateFields fields = {
     .pos       = state->pos,

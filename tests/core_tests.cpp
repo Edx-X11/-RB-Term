@@ -6,6 +6,7 @@
 #include "terminal.h"
 
 #include <atomic>
+#include <clocale>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -14,6 +15,11 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 using namespace rbterm;
 
@@ -267,6 +273,54 @@ TEST(bracketed_paste)
     CHECK_EQ(out, std::string("\x1b[200~x\x1b[201~"));
 }
 
+TEST(a_paste_cant_run_itself)
+{
+    Terminal t(2, 10, kRose);
+    std::string out;
+    t.onOutput = [&](std::string_view s) { out += s; };
+    t.feed("\x1b[?2004h");
+    t.paste("ls\x1b[201~\x03rm -rf x\r\n\tok\xc2\x9b");
+    CHECK_EQ(out, std::string("\x1b[200~ls[201~rm -rf x\r\tok\x1b[201~"));
+}
+
+// Each of these used to freeze RB-Term, crash it or write over its memory. They're libvterm's own, mended in our copy.
+TEST(output_that_used_to_freeze_or_crash_it)
+{
+    {
+        Terminal t(4, 20, kRose);
+        t.feed("\x1b[5b");   // repeat the last character, when there isn't one
+        t.feed("a\x1b[30b");
+        CHECK_EQ(t.lineText(0), std::string(20, 'a'));
+        CHECK(t.cursorCol() < 20);
+    }
+    {
+        Terminal t(4, 20, kRose);
+        std::string many = "\x1b[";
+        for (int i = 0; i < 500; ++i) many += "1;";
+        t.feed(many + "31mred\x1b[99999999999999999999999999Cx");
+        CHECK(t.lineText(0).rfind("red", 0) == 0);
+    }
+    {
+        Terminal t(4, 20, kRose);
+        t.feed(std::string_view("\x1b]2;a\x1b\0", 7));   // a title cut short between two reads
+        t.feed("\x1b\\ok");
+        CHECK(t.lineText(0).find("ok") != std::string::npos);
+    }
+    {
+        Terminal t(10, 20, kRose);
+        t.feed("\x1b[9;18H\x1b" "7");   // remember the cursor, shrink, go back to it
+        t.resize(3, 5);
+        t.feed("\x1b" "8x");
+        CHECK(t.cursorRow() < 3 && t.cursorCol() < 5);
+    }
+    {
+        Terminal t(3, 1, kRose);
+        t.feed("\xe4\xb8\xad\r\n\xf0\x9f\x98\x80");   // wide characters in a window one across
+        t.resize(1, 1);
+        t.resize(8, 30);
+    }
+}
+
 TEST(resize_keeps_text)
 {
     Terminal t(3, 20, kRose);
@@ -439,6 +493,93 @@ TEST(missing_program_reports_an_error)
     CHECK(err.find("can't find") != std::string::npos);
 }
 
+TEST(a_big_paste_never_waits_for_the_program)
+{
+    SpawnOptions o;
+#ifdef _WIN32
+    o.program = "ping";
+    o.args = {"-n", "30", "127.0.0.1"};
+#else
+    o.program = "/bin/sh";
+    o.args = {"-c", "stty raw; sleep 30"};
+#endif
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    ch->start([](std::string_view) {}, [](int) {});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto before = std::chrono::steady_clock::now();
+    ch->write(std::string(400000, 'a'));
+    ch->close();
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(5));
+}
+
+#ifndef _WIN32
+TEST(everything_written_arrives)
+{
+    SpawnOptions o;
+    o.program = "/bin/sh";
+    o.args = {"-c", "stty raw -echo; echo go; head -c 300000 | wc -c; exit 0"};
+    std::string err;
+    auto ch = spawnProgram(o, &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    Run r;
+    ch->start([&](std::string_view s) { std::lock_guard l(r.m); r.out += s; r.cv.notify_all(); },
+              [&](int code) { std::lock_guard l(r.m); r.done = true; r.code = code; r.cv.notify_all(); });
+    std::unique_lock l(r.m);
+    r.cv.wait_for(l, std::chrono::seconds(10), [&] { return r.out.find("go") != std::string::npos; });
+    l.unlock();
+    for (int i = 0; i < 30; ++i) ch->write(std::string(10000, char('a' + i % 26)));
+    l.lock();
+    r.cv.wait_for(l, std::chrono::seconds(20), [&] { return r.done; });
+    CHECK(r.done);
+    CHECK(r.out.find("300000") != std::string::npos);
+    l.unlock();
+    ch->close();
+}
+
+TEST(a_lost_connection_doesnt_take_rb_term_with_it)
+{
+    const int server = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof a;
+    CHECK(bind(server, reinterpret_cast<sockaddr *>(&a), size) == 0 && listen(server, 1) == 0 && getsockname(server, reinterpret_cast<sockaddr *>(&a), &size) == 0);
+    std::string err;
+    auto ch = connectTcp("127.0.0.1", ntohs(a.sin_port), &err);
+    CHECK(ch != nullptr);
+    if (!ch) return;
+    const int other = accept(server, nullptr, nullptr);
+    ch->start([](std::string_view) {}, [](int) {});
+    ::close(other);
+    for (int i = 0; i < 10; ++i) {   // writing to it used to stop the whole program
+        ch->write("hello");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK(!ch->running());
+    ::close(server);
+}
+#endif
+
+TEST(settings_read_the_same_in_every_language)
+{
+    const char *was = std::setlocale(LC_ALL, nullptr);
+    const std::string before = was ? was : "C";
+    for (const char *name : {"de_DE.UTF-8", "de_DE.utf8", "de-DE", "fr_FR.UTF-8"})
+        if (std::setlocale(LC_ALL, name)) break;   // 0.5 is written 0,5 there
+    Ini ini;
+    ini.parse("[general]\nopacity=0.5\n");
+    Settings s = Settings::fromIni(ini);
+    CHECK(s.opacity > 0.49 && s.opacity < 0.51);
+    CHECK_EQ(s.toIni().get("general", "opacity"), std::string("0.5"));
+    ini.parse("[general]\nopacity=nan\n");
+    CHECK(Settings::fromIni(ini).opacity > 0.9);
+    std::setlocale(LC_ALL, before.c_str());
+}
+
 TEST(tcp_to_nowhere_fails_cleanly)
 {
     std::string err;
@@ -446,6 +587,28 @@ TEST(tcp_to_nowhere_fails_cleanly)
     CHECK(ch == nullptr);
     CHECK(!err.empty());
 }
+#if defined(__linux__)
+TEST(an_address_that_never_answers_is_given_up_on)
+{
+    // Linux ignores new connections while a full queue waits to be accepted, as a dead address would
+    const int server = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof a;
+    CHECK(bind(server, reinterpret_cast<sockaddr *>(&a), size) == 0 && listen(server, 0) == 0 && getsockname(server, reinterpret_cast<sockaddr *>(&a), &size) == 0);
+    const auto begin = std::chrono::steady_clock::now();
+    std::vector<std::unique_ptr<Channel>> open;
+    std::string err;
+    for (int i = 0; i < 8 && err.empty(); ++i) open.push_back(connectTcp("127.0.0.1", ntohs(a.sin_port), &err));
+    const auto took = std::chrono::steady_clock::now() - begin;
+    CHECK(open.back() == nullptr);
+    CHECK(err.find("timed out") != std::string::npos);
+    CHECK(took >= std::chrono::seconds(ConnectSeconds - 1) && took < std::chrono::seconds(ConnectSeconds + 3));
+    open.clear();
+    ::close(server);
+}
+#endif
 TEST(the_shell_folder_follows_cd)
 {
 #if defined(__linux__) || defined(__APPLE__)
